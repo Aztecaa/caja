@@ -2,10 +2,7 @@
 import { ref } from 'vue';
 import deleteIcon from '../assets/deleteIcon.svg';
 
-const transf = ref(null)
-const qr = ref(null)
-const debMC = ref(null)
-const debVS = ref(null)
+const inputGeneral = ref('');
 
 const transferencias = ref([])
 const qrs = ref([])
@@ -18,25 +15,45 @@ const sumaDebMc = ref(0)
 const sumaDebVS = ref(0)
 
 function agregarDato() {
-    if (transf.value) transferencias.value.push(Number(transf.value));
-    if (qr.value) qrs.value.push(Number(qr.value));
-    if (debMC.value) debitosMC.value.push(Number(debMC.value));
-    if (debVS.value) debitosVS.value.push(Number(debVS.value));
+    const regex = /^(T|Q|M|V)\s+(\d+)$/i;
+    const match = inputGeneral.value.match(regex);
 
-    transf.value = qr.value = debMC.value = debVS.value = null;
+    if (match) {
+        const tipo = match[1].toUpperCase();
+        const monto = Number(match[2]);
 
-    sumar()
+        switch (tipo) {
+            case 'T':
+                transferencias.value.push(monto);
+                break;
+            case 'Q':
+                qrs.value.push(monto);
+                break;
+            case 'M':
+                debitosMC.value.push(monto);
+                break;
+            case 'V':
+                debitosVS.value.push(monto);
+                break;
+            default:
+                console.error('Tipo desconocido:', tipo);
+        }
+        sumar();
+    } else {
+        console.error('Entrada no válida. Formato: "T 100", "Q 100", "M 100" o "V 100"');
+    }
+    inputGeneral.value = '';
 }
 
+
 function eliminarDato(columna, index) {
-    if (!Array.isArray(columna.value)) {
+    // Verificar que columna sea un ref y que contenga un array en .value
+    if (columna && Array.isArray(columna.value)) {
+        columna.value.splice(index, 1); // Eliminar el elemento
+        sumar(); // Recalcular la suma
+    } else {
         console.error('Columna no es un array válido:', columna.value);
-        return;
     }
-
-    columna.value.splice(index, 1);
-
-    sumar();
 }
 
 function sumar() {
@@ -51,96 +68,97 @@ function sumar() {
 <template>
     <section class="flex justify-center gap-2">
         <div class="text-center">
-            <label class="block" for="t">Transf</label>
-            <input id="t" type="number" v-model="transf" @keyup.enter="agregarDato" />
-        </div>
-        <div class="text-center">
-            <label class="block" for="qr">QR</label>
-            <input id="qr" type="number" v-model="qr" @keyup.enter="agregarDato" />
-        </div>
-        <div class="text-center">
-            <label class="block" for="debMC">Debito MC</label>
-            <input id="debMc" type="number" v-model="debMC" @keyup.enter="agregarDato" />
-        </div>
-        <div class="text-center">
-            <label class="block" for="debVS">Debito VS</label>
-            <input id="debVS" type="number" v-model="debVS" @keyup.enter="agregarDato" />
+            <label class="block" for="inputGeneral">Monto</label>
+            <input class="p-1 rounded-md" id="inputGeneral" type="text" v-model="inputGeneral"
+                @keyup.enter="agregarDato" placeholder="T,Q,M,V + (monto)" />
         </div>
     </section>
 
-    <div class="flex justify-center mt-5 gap-2">
-        <table class="bg-slate-600">
-            <thead>
-                <tr>
-                    <th>Transf</th>
-                    <th>QR</th>
-                    <th>Debito MC</th>
-                    <th>Debito VS</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>
-                        <div class="flex flex-col items-start">
-                            <div class="flex justify-between w-full" v-for="(valor, index) in transferencias"
-                                :key="'t' + index">
-                                {{ valor }}
-                                <button @click="eliminarDato(transferencias, index)">
-                                    <img :src="deleteIcon" alt="Eliminar icono" />
-                                </button>
+    <div class="flex justify-center mt-5 gap-2 w-full">
+        <div class="w-3/4">
+            <table class="w-full bg-slate-600">
+                <thead>
+                    <tr class="grid grid-cols-4">
+                        <th class="p-2">Transf</th>
+                        <th class="p-2 bg-slate-700">QR</th>
+                        <th class="p-2">Debito MC</th>
+                        <th class="p-2 bg-slate-700">Debito VS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="grid grid-cols-4">
+                        <td class="p-2">
+                            <div class="flex flex-col gap-1">
+                                <div v-for="(valor, index) in transferencias" :key="'t' + index"
+                                    class="flex justify-between items-center">
+                                    {{ valor }}
+                                    <button @click="eliminarDato(transferencias, index)">
+                                        <img :src="deleteIcon" alt="Eliminar icono" />
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="flex flex-col items-start">
-                            <div class="flex items-center justify-between flex-grow" v-for="(valor, index) in qrs"
-                                :key="'q' + index">
-                                {{ valor }}
-                                <button @click="eliminarDato(qrs, index)">
-                                    <img :src="deleteIcon" alt="Eliminar icono" />
-                                </button>
+                        </td>
+                        <td class="p-2 bg-slate-700">
+                            <div class="flex flex-col gap-1">
+                                <div v-for="(valor, index) in qrs" :key="'q' + index"
+                                    class="flex justify-between items-center">
+                                    {{ valor }}
+                                    <button @click="eliminarDato(qrs, index)">
+                                        <img :src="deleteIcon" alt="Eliminar icono" />
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="flex flex-col items-start">
-                            <div class="flex items-center justify-between" v-for="(valor, index) in debitosMC"
-                                :key="'dmc' + index">
-                                {{ valor }}
-                                <button @click="eliminarDato(debitosMC, index)">
-                                    <img :src="deleteIcon" alt="Eliminar icono" />
-                                </button>
+                        </td>
+                        <td class="p-2">
+                            <div class="flex flex-col gap-1">
+                                <div v-for="(valor, index) in debitosMC" :key="'dmc' + index"
+                                    class="flex justify-between items-center">
+                                    {{ valor }}
+                                    <button @click="eliminarDato(debitosMC, index)">
+                                        <img :src="deleteIcon" alt="Eliminar icono" />
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="flex flex-col items-start">
-                            <div class="flex items-center justify-between" v-for="(valor, index) in debitosVS"
-                                :key="'dvs' + index">
-                                {{ valor }}
-                                <button @click="eliminarDato(debitosVS, index)">
-                                    <img :src="deleteIcon" alt="Eliminar icono" />
-                                </button>
+                        </td>
+                        <td class="p-2 bg-slate-700">
+                            <div class="flex flex-col gap-1">
+                                <div v-for="(valor, index) in debitosVS" :key="'dvs' + index"
+                                    class="flex justify-between items-center">
+                                    {{ valor }}
+                                    <button @click="eliminarDato(debitosVS, index)">
+                                        <img :src="deleteIcon" alt="Eliminar icono" />
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
 
-        <table class="bg-slate-600 flex flex-col px-2 w-2/12">
-            <thead class="self-center">
-                <th>Total</th>
-            </thead>
-            <tbody>
-                <tr class="flex flex-col text-left">
-                    <td>Transf: {{ sumaTransf }}</td>
-                    <td>QR: {{ sumaQR }}</td>
-                    <td>Deb MC: {{ sumaDebMc }}</td>
-                    <td>Deb VS: {{ sumaDebVS }}</td>
-                </tr>
-            </tbody>
-        </table>
+        <div class="w-1/4">
+            <table class="bg-slate-600 w-full">
+                <thead>
+                    <tr>
+                        <th class="p-2 text-center">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="p-2">Transf: {{ sumaTransf }}</td>
+                    </tr>
+                    <tr>
+                        <td class="p-2">QR: {{ sumaQR }}</td>
+                    </tr>
+                    <tr>
+                        <td class="p-2">Deb MC: {{ sumaDebMc }}</td>
+                    </tr>
+                    <tr>
+                        <td class="p-2">Deb VS: {{ sumaDebVS }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </div>
 </template>
 <style></style>
