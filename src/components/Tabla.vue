@@ -1,6 +1,7 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import deleteIcon from '../assets/deleteIcon.svg';
+import totalDeleteIcon from '../assets/totalDeleteIcon.svg'
 
 const inputGeneral = ref('');
 
@@ -13,6 +14,31 @@ const sumaTransf = ref(0)
 const sumaQR = ref(0)
 const sumaDebMc = ref(0)
 const sumaDebVS = ref(0)
+
+const showModal = ref(false);
+
+onMounted(() => {
+    const storedData = JSON.parse(localStorage.getItem('tablaDatos'));
+    if (storedData) {
+        transferencias.value = storedData.transferencias || [];
+        qrs.value = storedData.qrs || [];
+        debitosMC.value = storedData.debitosMC || [];
+        debitosVS.value = storedData.debitosVS || [];
+        sumar();
+    }
+});
+
+function guardarEnLocalStorage() {
+    localStorage.setItem(
+        'tablaDatos',
+        JSON.stringify({
+            transferencias: transferencias.value,
+            qrs: qrs.value,
+            debitosMC: debitosMC.value,
+            debitosVS: debitosVS.value
+        })
+    );
+}
 
 function agregarDato() {
     const regex = /^(T|Q|M|V)\s+(\d+)$/i;
@@ -39,21 +65,11 @@ function agregarDato() {
                 console.error('Tipo desconocido:', tipo);
         }
         sumar();
+        guardarEnLocalStorage();
     } else {
         console.error('Entrada no válida. Formato: "T 100", "Q 100", "M 100" o "V 100"');
     }
     inputGeneral.value = '';
-}
-
-
-function eliminarDato(columna, index) {
-    // Verificar que columna sea un ref y que contenga un array en .value
-    if (columna && Array.isArray(columna.value)) {
-        columna.value.splice(index, 1); // Eliminar el elemento
-        sumar(); // Recalcular la suma
-    } else {
-        console.error('Columna no es un array válido:', columna.value);
-    }
 }
 
 function sumar() {
@@ -63,13 +79,34 @@ function sumar() {
     sumaDebVS.value = debitosVS.value.reduce((acc, val) => acc + val, 0);
 }
 
+function eliminarDato(lista, index) {
+    lista.splice(index, 1)
+    sumar()
+}
+
+function eliminarTodo() {
+    transferencias.value = [];
+    qrs.value = [];
+    debitosMC.value = [];
+    debitosVS.value = [];
+    sumar();
+    localStorage.removeItem('tablaDatos'); // Borra el almacenamiento al eliminar todo
+    showModal.value = false; // Cierra el modal
+}
+
+function confirmarEliminarTodo() {
+    showModal.value = true;
+}
 </script>
 
 <template>
     <section class="flex justify-center gap-2">
+        <button class="absolute top-1 left-1" @click="confirmarEliminarTodo">
+            <img :src="totalDeleteIcon" alt="">
+        </button>
         <div class="text-center">
             <label class="block" for="inputGeneral">Monto</label>
-            <input class="p-1 rounded-md" id="inputGeneral" type="text" v-model="inputGeneral"
+            <input class="p-1 rounded-md text-black" id="inputGeneral" type="text" v-model="inputGeneral"
                 @keyup.enter="agregarDato" placeholder="T,Q,M,V + (monto)" />
         </div>
     </section>
@@ -158,6 +195,17 @@ function sumar() {
                     </tr>
                 </tbody>
             </table>
+        </div>
+
+        <div v-if="showModal" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
+            <div class="bg-white p-5 rounded-md text-center">
+                <p class="text-black">¿Estás seguro de que deseas eliminar todos los datos?</p>
+                <div class="mt-4">
+                    <button @click="eliminarTodo" class="px-4 py-2 bg-slate-600 hover:bg-slate-700 text-white rounded-md">Confirmar</button>
+                    <button @click="showModal = false"
+                        class="px-4 py-2 bg-gray-300 text-black rounded-md ml-2">Cancelar</button>
+                </div>
+            </div>
         </div>
     </div>
 </template>
