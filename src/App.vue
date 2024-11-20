@@ -1,10 +1,11 @@
 <script setup>
-import Tabla from './components/Tabla.vue';
+import NavBar from './components/NavBar.vue';
+import { RouterView } from 'vue-router';
 </script>
 
 <template>
-  <Tabla></Tabla>
+  <NavBar></NavBar>
+  <RouterView></RouterView>
 </template>
 
-<style scoped>
-</style>
+<style scoped></style>
