@@ -13,6 +13,7 @@ const debitosVS = ref([])
 const ctactes = ref([])
 
 const showModal = ref(false);
+const showModalDel = ref(false)
 
 const sumaTransf = computed(() => transferencias.value.reduce((acc, val) => acc + val, 0))
 const sumaQR = computed(() => qrs.value.reduce((acc, val) => acc + val, 0));
@@ -82,7 +83,7 @@ function agregarDato() {
         }
         guardarEnLocalStorage();
     } else {
-        console.error('Entrada no válida. Formato: "T 100", "Q 100", "M 100", "V 100", "CC 100" o "P"');
+        showModalDel.value = true;
     }
     inputGeneral.value = '';
 }
@@ -154,9 +155,9 @@ onMounted(cargarDatos)
                                             </button>
                                         </div>
                                     </div>
-                                    <div class="">
-                                        <input v-if="item" class="w-full p-1 text-withe" type="text"
-                                            v-model="item.nombre" @input="actualizarNombre(index, item.nombre)"
+                                    <div class="text-black">
+                                        <input v-if="item" class="w-full p-1" type="text" v-model="item.nombre"
+                                            @input="actualizarNombre(index, item.nombre)"
                                             placeholder="Nombre del pago" />
                                     </div>
                                 </div>
@@ -233,6 +234,7 @@ onMounted(cargarDatos)
                                     </div>
                                 </div>
                             </div>
+
                         </td>
                     </tr>
                 </tbody>
@@ -282,6 +284,15 @@ onMounted(cargarDatos)
                         class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md">Confirmar</button>
                     <button @click="showModal = false"
                         class="px-4 py-2 bg-gray-300 text-black rounded-md ml-2">Cancelar</button>
+                </div>
+            </div>
+        </div>
+        <div v-if="showModalDel" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
+            <div class="bg-white p-5 rounded-md text-center">
+                <p class="text-black">No se agrego el dato!!!</p>
+                <div class="mt-4">
+                    <button @click="showModalDel = !showModalDel"
+                        class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white w-20 rounded-md">OK</button>
                 </div>
             </div>
         </div>
