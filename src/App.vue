@@ -1,12 +1,14 @@
 <script setup>
 import NavBar from "./components/NavBar.vue";
-import SegCaja from "./components/SegCaja.vue";
 import { RouterView } from "vue-router";
+
+function showCajaGlobal() {
+  showSegCaj.value = !showSegCaj.value;
+}
 </script>
 
 <template>
   <NavBar></NavBar>
-  <!-- <SegCaja></SegCaja> -->
   <RouterView></RouterView>
 </template>
 
