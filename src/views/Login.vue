@@ -12,7 +12,7 @@ const userName = ref('')
 const password = ref('')
 const error = ref('')
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'https://caja-backend.onrender.com'
+const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 
 const iniciarSesion = async () => {
     error.value = ''
@@ -20,19 +20,15 @@ const iniciarSesion = async () => {
         const res = await fetch(`${BASE_URL}/api/auth/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                userName: userName.value,
-                password: password.value
-            })
+            body: JSON.stringify({ userName: userName.value, password: password.value }),
+            credentials: 'include' // solo si usás cookies o sesiones
         })
 
         const data = await res.json()
-
         if (!res.ok) throw new Error(data.error || 'Error desconocido')
 
         store.setUser(data.userName, data.rol)
         router.push('/tabla')
-
     } catch (err) {
         error.value = err.message
     }
