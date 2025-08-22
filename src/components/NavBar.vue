@@ -1,8 +1,39 @@
+<!-- NAVBAR -->
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useUserStore } from '../stores/user'
+
+const router = useRouter()
+const store = useUserStore()
+const userName = ref('')
+const rol = ref('')
+
+onMounted(() => {
+    userName.value = localStorage.getItem('userName') || ''
+    rol.value = localStorage.getItem('rol') || ''
+})
+
+const cerrarSesion = () => {
+    store.clearUser()
+    router.push('/')
+}
+</script>
+
 <template>
-    <section class="sticky top-0 w-full">
-        <ul class="flex justify-center gap-2 bg-[#000]">
-            <li><a class="text-inherit hover:text-slate-400" href="/">Tabla</a></li>
-            <!-- <li><a class="text-inherit hover:text-slate-400" href="/horarios">Horarios</a></li> -->
+    <section class="sticky top-0 w-full bg-[#000] text-white px-4 py-2 flex justify-between items-center">
+        <ul class="flex gap-4">
+            <li><router-link class="hover:text-slate-400" to="/">Tabla</router-link></li>
+            <li><router-link class="hover:text-slate-400" to="/scanBarCode">Stock</router-link></li>
         </ul>
+
+        <div class="flex items-center gap-4">
+            <span v-if="store.userName" class="text-sm">👤 {{ store.userName }}</span>
+            <button v-if="store.userName" @click="cerrarSesion"
+                class="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded"><i
+                    class="fa-solid fa-arrow-right-from-bracket"></i>
+            </button>
+        </div>
     </section>
 </template>
