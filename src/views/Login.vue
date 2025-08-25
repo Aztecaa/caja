@@ -12,25 +12,35 @@ const userName = ref('')
 const password = ref('')
 const error = ref('')
 
-const BASE_URL = import.meta.env.VITE_API_URL
-
 const iniciarSesion = async () => {
     error.value = ''
+
     try {
-        const res = await fetch(`${BASE_URL}/api/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userName: userName.value, password: password.value }),
-            credentials: 'include' // solo si usás cookies o sesiones
-        })
+        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                userName: userName.value,
+                password: password.value,
+            }),
+        });
+
+        // Comprueba si la respuesta es exitosa
+        if (!res.ok) {
+            const errData = await res.json()
+            throw new Error(errData.error || 'Error desconocido')
+        }
 
         const data = await res.json()
-        if (!res.ok) throw new Error(data.error || 'Error desconocido')
 
-        store.setUser(data.userName, data.rol)
+        // Guardamos el usuario en Pinia
+        store.setUser(String(data.userName), String(data.rol))
+
+        // Redirigimos
         router.push('/tabla')
     } catch (err) {
         error.value = err.message
+        console.log(err)
     }
 }
 </script>
