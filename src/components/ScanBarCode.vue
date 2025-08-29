@@ -93,7 +93,7 @@ watch(productos, guardarEnLocalStorage, { deep: true });
                     <td class="border p-2">${{ producto.precio.toFixed(2) / producto.unidades }}</td>
                     <td class="border p-2">${{ producto.total }}</td>
                     <td class="border p-2">
-                        <button @click="eliminarProducto(index)" class="text-red-600 hover:underline">Eliminar</button>
+                        <button @click="eliminarProducto(index)" class="text-jonasred1 hover:underline">Eliminar</button>
                     </td>
                 </tr>
             </tbody>

@@ -1,5 +1,3 @@
-<!-- Login -->
-
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -25,18 +23,13 @@ const iniciarSesion = async () => {
             }),
         });
 
-        // Comprueba si la respuesta es exitosa
         if (!res.ok) {
             const errData = await res.json()
-            throw new Error(errData.error || 'Error desconocido')
+            throw new Error(errData.message || 'Error desconocido')
         }
 
         const data = await res.json()
-
-        // Guardamos el usuario en Pinia
-        store.setUser(String(data.userName), String(data.rol))
-
-        // Redirigimos
+        store.setUser(userName.value, data.rol)
         router.push('/tabla')
     } catch (err) {
         error.value = err.message
@@ -53,19 +46,19 @@ const iniciarSesion = async () => {
             <form @submit.prevent="iniciarSesion">
                 <div class="mb-4">
                     <label class="block mb-1 font-medium text-black">Usuario</label>
-                    <input v-model="userName" type="text" class="w-full text-black px-3 py-2 border rounded-md"
+                    <input v-model="userName" type="text" class="w-full text-black dark:text-white px-3 py-2 border rounded-md"
                         required />
                 </div>
 
                 <div class="mb-4">
                     <label class="block mb-1 font-medium text-black">Contraseña</label>
-                    <input v-model="password" type="password" class="w-full text-black px-3 py-2 border rounded-md"
+                    <input v-model="password" type="password" class="w-full text-black dark:text-white px-3 py-2 border rounded-md"
                         required />
                 </div>
 
-                <div v-if="error" class="text-red-500 text-sm mb-2">{{ error }}</div>
+                <div v-if="error" class="text-jonasred1 text-sm mb-2">{{ error }}</div>
 
-                <button type="submit" class="w-full bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-md">
+                <button type="submit" class="w-full bg-jonasblue1 hover:bg-jonasblue2 text-white py-2 rounded-md">
                     Entrar
                 </button>
             </form>

@@ -1,5 +1,4 @@
 <!-- NAVBAR -->
-
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -22,17 +21,18 @@ const cerrarSesion = () => {
 </script>
 
 <template>
-    <section class="sticky top-0 w-full bg-[#000] text-white px-4 py-2 flex justify-between items-center">
+    <section class="sticky top-0 w-full bg-black text-white px-4 py-2 flex justify-between items-center">
         <ul class="flex gap-4">
-            <li><router-link class="hover:text-slate-400" to="/">Tabla</router-link></li>
-            <li><router-link class="hover:text-slate-400" to="/scanBarCode">Stock</router-link></li>
+            <li><router-link class="hover:text-jonasblue1" to="/">Tabla</router-link></li>
+            <li><router-link class="hover:text-jonasblue1" to="/scanBarCode">Stock</router-link></li>
+            <li><router-link class="hover:text-jonasblue1" to="/caja">Caja</router-link></li>
         </ul>
 
         <div class="flex items-center gap-4">
-            <span v-if="store.userName" class="text-sm">👤 {{ store.userName }}</span>
+            <span v-if="store.userName" class="text-sm">Hola! {{ store.userName }}</span>
             <button v-if="store.userName" @click="cerrarSesion"
-                class="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded"><i
-                    class="fa-solid fa-arrow-right-from-bracket"></i>
+                class="bg-jonasred1 hover:bg-jonasred2 text-white px-3 py-1 rounded">
+                <i class="fa-solid fa-arrow-right-from-bracket"></i>
             </button>
         </div>
     </section>

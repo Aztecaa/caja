@@ -9,8 +9,8 @@ const BASE_URL = process.env.VITE_API_URL || "https://caja-backend.onrender.com"
 
 // Datos de prueba (pueden venir de tu .env también)
 const loginData = {
-  userName: process.env.USER1_USERNAME || "supervisor",
-  password: process.env.USER1_PASSWORD || "1234",
+  userName: process.env.USER1_USERNAME,
+  password: process.env.USER1_PASSWORD,
 };
 
 async function testLogin() {

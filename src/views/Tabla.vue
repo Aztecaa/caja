@@ -1,7 +1,8 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue'
-import * as XLSX from 'xlsx'
+import { useUserStore } from '../stores/user.js'
 import Chat from '../components/Chat.vue'
+import * as XLSX from 'xlsx'
 
 const inputGeneral = ref('')
 const provs = ref([])
@@ -10,6 +11,10 @@ const qrs = ref([])
 const debitosMC = ref([])
 const debitosVS = ref([])
 const ctactes = ref([])
+
+const loadingExcel = ref(false)
+const toastMessage = ref('')
+const showToast = ref(false)
 
 // === MODAL DE CONFIRMACIÓN CON CONTADOR ===
 const modal = ref({
@@ -142,35 +147,66 @@ function confirmarEliminarTodo() {
     })
 }
 
-// === EXPORTAR ===
-function exportarExcel() {
-    const maxLength = Math.max(
-        provs.value.length,
-        transferencias.value.length,
-        qrs.value.length,
-        debitosMC.value.length,
-        debitosVS.value.length,
-        ctactes.value.length
-    )
+// exportar excel
+async function exportarExcel() {
+    loadingExcel.value = true
+    try {
+        const maxLength = Math.max(
+            provs.value.length,
+            transferencias.value.length,
+            qrs.value.length,
+            debitosMC.value.length,
+            debitosVS.value.length,
+            ctactes.value.length
+        )
+        const hojaDatos = []
+        for (let i = 0; i < maxLength; i++) {
+            hojaDatos.push({
+                'Pago Prov': provs.value[i]?.monto || '',
+                Nombre: provs.value[i]?.nombre || '',
+                Transf: transferencias.value[i] || '',
+                QR: qrs.value[i] || '',
+                'Débito MC': debitosMC.value[i] || '',
+                'Débito VS': debitosVS.value[i] || '',
+                'Cta Cte': ctactes.value[i] || ''
+            })
+        }
 
-    const hojaDatos = []
+        // Convertir a Excel
+        const wb = XLSX.utils.book_new()
+        const ws = XLSX.utils.json_to_sheet(hojaDatos)
+        XLSX.utils.book_append_sheet(wb, ws, 'Pagos')
+        const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+        const file = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 
-    for (let i = 0; i < maxLength; i++) {
-        hojaDatos.push({
-            'Pago Prov': provs.value[i]?.monto || '',
-            Nombre: provs.value[i]?.nombre || '',
-            Transf: transferencias.value[i] || '',
-            QR: qrs.value[i] || '',
-            'Débito MC': debitosMC.value[i] || '',
-            'Débito VS': debitosVS.value[i] || '',
-            'Cta Cte': ctactes.value[i] || ''
+        const userStore = useUserStore()
+        const user = userStore.userName
+        const fecha = new Date().toISOString().split('T')[0]
+
+        const formData = new FormData()
+        formData.append('file', file, `${user}_${fecha}.xlsx`)
+        formData.append('user', user)
+        formData.append('fecha', fecha)
+
+        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/report/send`, {
+            method: 'POST',
+            body: formData
         })
-    }
 
-    const ws = XLSX.utils.json_to_sheet(hojaDatos)
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, 'Pagos')
-    XLSX.writeFile(wb, 'datos_tabla.xlsx')
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error || 'Error al enviar el correo')
+
+        // Mostrar toast con fade
+        toastMessage.value = '✅ Correo enviado con éxito'
+        showToast.value = true
+        setTimeout(() => showToast.value = false, 3000) // se oculta después de 3s
+    } catch (err) {
+        toastMessage.value = '❌ Error al enviar el correo'
+        showToast.value = true
+        setTimeout(() => showToast.value = false, 3000)
+    } finally {
+        loadingExcel.value = false
+    }
 }
 
 watch([transferencias, qrs, debitosMC, debitosVS, ctactes, provs], guardarEnLocalStorage, { deep: true })
@@ -178,139 +214,177 @@ onMounted(cargarDatos)
 </script>
 
 <template>
-<section class="flex justify-center gap-2">
-    <div class="text-center">
-        <label class="block" for="inputGeneral">Monto</label>
-        <input class="p-1 rounded-md text-black dark:text-white" id="inputGeneral" type="text"
-            v-model="inputGeneral" @keyup.enter="agregarDato" placeholder="T,Q,M,V,CC,P + (monto)" />
-    </div>
-    <button @click="exportarExcel" class="bottom-1 bg-green-600 hover:bg-green-700 text-white self-end px-4 py-2 rounded-md h-8">
-        <i class="fa-solid fa-file-excel"></i>
-    </button>
-    <button class="bottom-1 bg-red-600 hover:bg-red-700 text-white self-end px-4 py-2 rounded-md h-8" @click="confirmarEliminarTodo">
-        <i class="fa-solid fa-trash-can"></i>
-    </button>
-</section>
+    <section class="flex justify-center gap-2">
+        <div class="text-center">
+            <label class="block" for="inputGeneral">Monto</label>
+            <input class="p-1 rounded-md text-black dark:text-white" id="inputGeneral" type="text"
+                v-model="inputGeneral" @keyup.enter="agregarDato" placeholder="T,Q,M,V,CC,P + (monto)" />
+        </div>
+        <button @click="exportarExcel"
+            class="bottom-1 bg-green-600 hover:bg-green-700 text-white self-end px-4 py-2 rounded-md h-8 flex items-center justify-center gap-2"
+            :disabled="loadingExcel">
+            <span v-if="!loadingExcel"><i class="fa-solid fa-file-excel"></i></span>
+            <span v-else class="flex items-center gap-2">
+                <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none"
+                    viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                </svg>
+            </span>
+        </button>
+        <button class="bottom-1 bg-jonasred1 hover:bg-jonasred2 text-white self-end px-4 py-2 rounded-md h-8"
+            @click="confirmarEliminarTodo">
+            <i class="fa-solid fa-trash-can"></i>
+        </button>
+    </section>
 
-<div class="flex justify-center mt-5 gap-2 w-full mb-5">
-    <!-- TABLA PRINCIPAL -->
-    <div class="w-3/4">
-        <table class="w-full bg-slate-800">
-            <thead>
-                <tr class="grid grid-cols-6">
-                    <th class="p-2 border-r-2 bg-slate-700 border-[#242424]">Pago Prov</th>
-                    <th class="p-2">Transf</th>
-                    <th class="p-2 bg-slate-700">QR</th>
-                    <th class="p-2">Debito MC</th>
-                    <th class="p-2 bg-slate-700">Debito VS</th>
-                    <th class="p-2">Cuenta cte</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr class="grid grid-cols-6">
-                    <!-- PROVS -->
-                    <td class="p-2 border-r-2 bg-slate-700 border-[#242424]">
-                        <div class="flex flex-col gap-1">
-                            <div v-for="(item, index) in provs" :key="'prov' + index" class="flex flex-col">
-                                <div class="flex justify-between items-center">
-                                    {{ item.monto }}
-                                    <button @click="confirmarEliminarDato(provs, index)">
-                                        <i class="fa-solid fa-trash-can"></i>
-                                    </button>
+    <div class="flex justify-center mt-5 gap-5 w-11/12 mb-5">
+        <!-- TABLA PRINCIPAL -->
+        <div class="w-9/12 max-h-screen overflow-y-auto">
+            <table class="w-full table-fixed bg-black border-collapse">
+                <thead>
+                    <tr class="grid grid-cols-6 text-sm">
+                        <th class="p-2 border-r-2 bg-tablecolor2 border-[#242424]">Pago Prov</th>
+                        <th class="p-2">Transf</th>
+                        <th class="p-2 bg-tablecolor2">QR</th>
+                        <th class="p-2">Debito MC</th>
+                        <th class="p-2 bg-tablecolor2">Debito VS</th>
+                        <th class="p-2">Cuenta cte</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="grid grid-cols-6 text-sm">
+                        <!-- PROVS -->
+                        <td
+                            class="p-2 border-r-2 bg-tablecolor2 border-[#242424] break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                            <div class="flex flex-col gap-1">
+                                <div v-for="(item, index) in provs" :key="'prov' + index" class="flex flex-col min-w-0">
+                                    <div class="flex justify-between items-center gap-2">
+                                        <span class="break-all truncate">{{ item.monto }}</span>
+                                        <button class="shrink-0 hover:text-jonasred2"
+                                            @click="confirmarEliminarDato(provs, index)">
+                                            <i class="fa-solid fa-trash-can"></i>
+                                        </button>
+                                    </div>
+                                    <input class="w-full p-1 text-black dark:text-white break-words" type="text"
+                                        v-model="item.nombre" @input="actualizarNombre(index, item.nombre)"
+                                        placeholder="Nombre del pago" />
                                 </div>
-                                <input class="w-full p-1 text-black dark:text-white" type="text"
-                                    v-model="item.nombre" @input="actualizarNombre(index, item.nombre)" placeholder="Nombre del pago" />
                             </div>
-                        </div>
-                    </td>
+                        </td>
 
-                    <!-- TRANSF -->
-                    <td class="p-2">
-                        <div v-for="(valor, index) in transferencias" :key="'t' + index" class="flex justify-between items-center">
-                            {{ valor }}
-                            <button @click="confirmarEliminarDato(transferencias, index)">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                        </div>
-                    </td>
+                        <!-- TRANSF -->
+                        <td class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                            <div v-for="(valor, index) in transferencias" :key="'t' + index"
+                                class="flex justify-between items-center gap-2 min-w-0">
+                                <span class="break-all truncate">{{ valor }}</span>
+                                <button class="shrink-0 hover:text-jonasred2"
+                                    @click="confirmarEliminarDato(transferencias, index)">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </td>
 
-                    <!-- QR -->
-                    <td class="p-2 bg-slate-700">
-                        <div v-for="(valor, index) in qrs" :key="'q' + index" class="flex justify-between items-center">
-                            {{ valor }}
-                            <button @click="confirmarEliminarDato(qrs, index)">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                        </div>
-                    </td>
+                        <!-- QR -->
+                        <td class="p-2 bg-tablecolor2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                            <div v-for="(valor, index) in qrs" :key="'q' + index"
+                                class="flex justify-between items-center gap-2 min-w-0">
+                                <span class="break-all truncate">{{ valor }}</span>
+                                <button class="shrink-0 hover:text-jonasred2"
+                                    @click="confirmarEliminarDato(qrs, index)">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </td>
 
-                    <!-- DÉBITO MC -->
-                    <td class="p-2">
-                        <div v-for="(valor, index) in debitosMC" :key="'dmc' + index" class="flex justify-between items-center">
-                            {{ valor }}
-                            <button @click="confirmarEliminarDato(debitosMC, index)">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                        </div>
-                    </td>
+                        <!-- DÉBITO MC -->
+                        <td class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                            <div v-for="(valor, index) in debitosMC" :key="'dmc' + index"
+                                class="flex justify-between items-center gap-2 min-w-0">
+                                <span class="break-all truncate">{{ valor }}</span>
+                                <button class="shrink-0 hover:text-jonasred2"
+                                    @click="confirmarEliminarDato(debitosMC, index)">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </td>
 
-                    <!-- DÉBITO VS -->
-                    <td class="p-2 bg-slate-700">
-                        <div v-for="(valor, index) in debitosVS" :key="'dvs' + index" class="flex justify-between items-center">
-                            {{ valor }}
-                            <button @click="confirmarEliminarDato(debitosVS, index)">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                        </div>
-                    </td>
+                        <!-- DÉBITO VS -->
+                        <td class="p-2 bg-tablecolor2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                            <div v-for="(valor, index) in debitosVS" :key="'dvs' + index"
+                                class="flex justify-between items-center gap-2 min-w-0">
+                                <span class="break-all truncate">{{ valor }}</span>
+                                <button class="shrink-0 hover:text-jonasred2"
+                                    @click="confirmarEliminarDato(debitosVS, index)">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </td>
 
-                    <!-- CTA CTE -->
-                    <td class="p-2">
-                        <div v-for="(valor, index) in ctactes" :key="'ctactes' + index" class="flex justify-between items-center">
-                            {{ valor }}
-                            <button @click="confirmarEliminarDato(ctactes, index)">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                        </div>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+                        <!-- CTA CTE -->
+                        <td class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                            <div v-for="(valor, index) in ctactes" :key="'ctactes' + index"
+                                class="flex justify-between items-center gap-2 min-w-0">
+                                <span class="break-all truncate">{{ valor }}</span>
+                                <button class="shrink-0 hover:text-jonasred2"
+                                    @click="confirmarEliminarDato(ctactes, index)">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
 
-    <!-- TOTALES -->
-    <div class="w-max">
-        <table class="bg-slate-700 w-full">
-            <thead>
-                <tr><th class="p-2 text-center">Total</th></tr>
-            </thead>
-            <tbody>
-                <tr><td class="p-2">Transf: {{ sumaTransf }}</td></tr>
-                <tr><td class="p-2">QR: {{ sumaQR }}</td></tr>
-                <tr><td class="p-2">Deb MC: {{ sumaDebMc }}</td></tr>
-                <tr><td class="p-2">Deb VS: {{ sumaDebVS }}</td></tr>
-                <tr><td class="p-2">Cta cte: {{ sumaCtactes }}</td></tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- MODAL -->
-<div v-if="modal.show" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
-    <div class="bg-white p-5 rounded-md text-center max-w-sm">
-        <p class="text-black mb-4">{{ modal.message }}</p>
-        <div class="flex justify-center gap-4">
-            <button
-                @click="aceptarModal"
-                :disabled="!modal.canConfirm"
-                class="px-4 py-2 bg-red-600 text-white rounded-md disabled:opacity-50"
-            >
-                Confirmar <span v-if="!modal.canConfirm">({{ modal.countdown }})</span>
-            </button>
-            <button @click="cancelarModal" class="px-4 py-2 bg-gray-400 text-white rounded-md">Cancelar</button>
+        <!-- TOTALES -->
+        <div class="w-2/12">
+            <table class="bg-tablecolor2 w-full">
+                <thead>
+                    <tr>
+                        <th class="p-2 text-center">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="p-2">Transf: {{ sumaTransf }}</td>
+                    </tr>
+                    <tr>
+                        <td class="p-2">QR: {{ sumaQR }}</td>
+                    </tr>
+                    <tr>
+                        <td class="p-2">Deb MC: {{ sumaDebMc }}</td>
+                    </tr>
+                    <tr>
+                        <td class="p-2">Deb VS: {{ sumaDebVS }}</td>
+                    </tr>
+                    <tr>
+                        <td class="p-2">Cta cte: {{ sumaCtactes }}</td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
     </div>
-</div>
 
-<Chat />
+
+    <!-- MODAL -->
+    <div v-if="modal.show" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
+        <div class="bg-white p-5 rounded-md text-center max-w-sm">
+            <p class="text-black mb-4">{{ modal.message }}</p>
+            <div class="flex justify-center gap-4">
+                <button @click="aceptarModal" :disabled="!modal.canConfirm"
+                    class="px-4 py-2 bg-red-600 text-white rounded-md disabled:opacity-50">
+                    Confirmar <span v-if="!modal.canConfirm">({{ modal.countdown }})</span>
+                </button>
+                <button @click="cancelarModal" class="px-4 py-2 bg-gray-400 text-white rounded-md">Cancelar</button>
+            </div>
+        </div>
+    </div>
+    <transition name="fade">
+        <div v-show="showToast"
+            class="fixed top-5 right-5 bg-green-600 text-white px-4 py-2 rounded-md shadow-lg z-50 transition-opacity duration-500">
+            {{ toastMessage }}
+        </div>
+    </transition>
+    <Chat />
 </template>
