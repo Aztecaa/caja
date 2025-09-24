@@ -1,8 +1,13 @@
 <script setup>
+//front/stc/views/Tabla.vue
 import { ref, onMounted, watch, computed } from 'vue'
 import { useUserStore } from '../stores/user.js'
+import { io } from "socket.io-client";
+import { API_URL } from "../config.js";
 import Chat from '../components/Chat.vue'
 import * as XLSX from 'xlsx'
+
+const socket = io(API_URL.replace("/api", ""));
 
 const inputGeneral = ref('')
 const provs = ref([])
@@ -23,6 +28,25 @@ const modal = ref({
     onConfirm: null,
     countdown: 3,
     canConfirm: false
+})
+
+const posnets = ref([
+    { nombre: "Parodi", total: 0 },
+    { nombre: "Redolfi", total: 0 },
+    { nombre: "Mercado Pago", total: 0 }
+])
+const posnetSeleccionado = ref("Parodi")
+
+function registrarEnPosnet(monto) {
+    const posnet = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
+    if (posnet) {
+        posnet.total += monto
+    }
+}
+
+const totalPosnetSeleccionado = computed(() => {
+    const posnet = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
+    return posnet ? posnet.total : 0
 })
 
 let timer = null
@@ -77,6 +101,7 @@ function cargarDatos() {
             monto: prov.monto || 0,
             nombre: prov.nombre || ''
         }))
+        posnets.value = storedData.posnets || posnets.value
     }
 }
 
@@ -89,7 +114,8 @@ function guardarEnLocalStorage() {
             debitosMC: debitosMC.value,
             debitosVS: debitosVS.value,
             ctactes: ctactes.value,
-            provs: provs.value
+            provs: provs.value,
+            posnets: posnets.value
         })
     )
 }
@@ -105,9 +131,9 @@ function agregarDato() {
 
         switch (tipo) {
             case 'T': transferencias.value.push(monto); break
-            case 'Q': qrs.value.push(monto); break
-            case 'M': debitosMC.value.push(monto); break
-            case 'V': debitosVS.value.push(monto); break
+            case 'Q': qrs.value.push(monto); registrarEnPosnet(monto); break
+            case 'M': debitosMC.value.push(monto); registrarEnPosnet(monto); break
+            case 'V': debitosVS.value.push(monto); registrarEnPosnet(monto); break
             case 'CC': ctactes.value.push(monto); break
             case 'P': provs.value.push({ monto, nombre: '' }); break
             default: console.error('Tipo desconocido:', tipo)
@@ -210,32 +236,85 @@ async function exportarExcel() {
 }
 
 watch([transferencias, qrs, debitosMC, debitosVS, ctactes, provs], guardarEnLocalStorage, { deep: true })
-onMounted(cargarDatos)
+
+watch(posnetSeleccionado, (nuevo) => {
+    const posnet = posnets.value.find(p => p.nombre === nuevo)
+    if (posnet) posnet.total = 0
+    
+})
+
+onMounted(() => {
+    cargarDatos();
+
+    // estado inicial
+    socket.on("ticketsEstado", ({ pagos }) => {
+        // sobrescribo con lo que llega del backend (opcional: mergear)
+        transferencias.value = pagos.transferencia || [];
+        qrs.value = pagos.qr || [];
+        debitosMC.value = pagos.debitoMC || [];
+        debitosVS.value = pagos.debitoVS || [];
+        ctactes.value = pagos.ctacte || [];
+    });
+
+    // cada ticket nuevo
+    socket.on("ticketRegistrado", ({ ticket }) => {
+        switch (ticket.metodoPago) {
+            case "transferencia":
+                transferencias.value.push(ticket.total);
+                break;
+            case "qr":
+                qrs.value.push(ticket.total);
+                break;
+            case "debitomc":
+                debitosMC.value.push(ticket.total);
+                break;
+            case "debitovs":
+                debitosVS.value.push(ticket.total);
+                break;
+            case "ctacte":
+                ctactes.value.push(ticket.total);
+                break;
+        }
+        guardarEnLocalStorage();
+    });
+});
+
 </script>
 
 <template>
-    <section class="flex justify-center gap-2">
-        <div class="text-center">
-            <label class="block" for="inputGeneral">Monto</label>
-            <input class="p-1 rounded-md text-black dark:text-white" id="inputGeneral" type="text"
-                v-model="inputGeneral" @keyup.enter="agregarDato" placeholder="T,Q,M,V,CC,P + (monto)" />
-        </div>
-        <button @click="exportarExcel"
-            class="bottom-1 bg-green-600 hover:bg-green-700 text-white self-end px-4 py-2 rounded-md h-8 flex items-center justify-center gap-2"
-            :disabled="loadingExcel">
-            <span v-if="!loadingExcel"><i class="fa-solid fa-file-excel"></i></span>
-            <span v-else class="flex items-center gap-2">
-                <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none"
-                    viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-                </svg>
+    <section class="flex justify-center">
+        <div class="absolute left-12">
+            <span class="block text-center text-white">
+                Total: {{ totalPosnetSeleccionado }}
             </span>
-        </button>
-        <button class="bottom-1 bg-jonasred1 hover:bg-jonasred2 text-white self-end px-4 py-2 rounded-md h-8"
-            @click="confirmarEliminarTodo">
-            <i class="fa-solid fa-trash-can"></i>
-        </button>
+            <select v-model="posnetSeleccionado" class="h-8 py-auto rounded-md text-black">
+                <option v-for="p in posnets" :key="p.nombre" :value="p.nombre">{{ p.nombre }}</option>
+            </select>
+        </div>
+        <div class="flex gap-2">
+            <div class="text-center">
+                <label class="block" for="inputGeneral">Monto</label>
+                <input class="p-1 rounded-md text-black dark:text-white" id="inputGeneral" type="text"
+                    v-model="inputGeneral" @keyup.enter="agregarDato" placeholder="T,Q,M,V,CC,P + (monto)" />
+            </div>
+            <button @click="exportarExcel"
+                class="bottom-1 bg-green-600 hover:bg-green-700 text-white self-end px-4 py-2 rounded-md h-8 flex items-center justify-center gap-2"
+                :disabled="loadingExcel">
+                <span v-if="!loadingExcel"><i class="fa-solid fa-file-excel"></i></span>
+                <span v-else class="flex items-center gap-2">
+                    <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none"
+                        viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4">
+                        </circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                </span>
+            </button>
+            <button class="bottom-1 bg-jonasred1 hover:bg-jonasred2 text-white self-end px-4 py-2 rounded-md h-8"
+                @click="confirmarEliminarTodo">
+                <i class="fa-solid fa-trash-can"></i>
+            </button>
+        </div>
     </section>
 
     <div class="flex justify-center mt-5 gap-5 w-11/12 mb-5">

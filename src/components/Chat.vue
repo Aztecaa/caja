@@ -136,7 +136,7 @@ watch(messages, async () => { if (openChat.value) await nextTick().then(scrollTo
     <div v-if="openChat" class="max-w-80 h-96 bg-white rounded-lg shadow-lg flex flex-col">
       <!-- chat header -->
       <div class="bg-black text-white p-2 flex justify-between items-center rounded-tr-md rounded-tl-md">
-        <button @click="cerrarChat">✖</button>
+        <button @click="cerrarChat" class="hover:text-jonasred1">✖</button>
         <button @click="confirmarEliminarChat" class="bg-jonasred1 hover:bg-jonasred2 text-white px-2 rounded">
           <i class="fa-solid fa-trash-can"></i>
         </button>
@@ -161,7 +161,7 @@ watch(messages, async () => { if (openChat.value) await nextTick().then(scrollTo
                 : 'mr-auto bg-jonasblue3 bg-opacity-30 text-black'
             ]">
               <button v-if="item.autor === store.userName" @click="confirmarEliminarMensaje(i)"
-                class="absolute top-1 right-1 text-sm text-jonasred1 hover:text-jonasred2">
+                class="absolute top-auto right-1 text-sm text-jonasred1 hover:text-jonasred2">
                 <i class="fa-solid fa-trash-can"></i>
               </button>
 

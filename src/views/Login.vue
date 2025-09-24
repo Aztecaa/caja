@@ -40,8 +40,8 @@ const iniciarSesion = async () => {
 
 <template>
     <div class="min-h-screen flex flex-col items-center justify-center">
-        <div class="bg-white p-6 rounded-lg shadow-md w-full max-w-sm">
-            <h2 class="text-2xl font-bold mb-4 text-center text-black">Iniciar sesión</h2>
+        <div class="bg-black p-6 rounded-lg shadow-md w-full max-w-sm">
+            <h2 class="text-2xl font-bold mb-4 text-center text-white">Iniciar sesión</h2>
 
             <form @submit.prevent="iniciarSesion">
                 <div class="mb-4">

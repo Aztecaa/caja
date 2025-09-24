@@ -1,19 +1,26 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '../stores/user'
 
-import Tabla from '../views/Tabla.vue'
 import Login from '../views/Login.vue'
-import ScanBarCode from '../components/ScanBarCode.vue'
+import Caja from '../views/Caja.vue'
+import Stock from '../components/Stock.vue'
+import Tabla from '../views/Tabla.vue'
 
 const routes = [
     { path: '/', name: 'Login', component: Login },
+    { path: '/tabla', name: 'Tabla', component: Tabla },
     {
-        path: '/tabla', name: 'Tabla', component: Tabla, beforeEnter: () => {
+        path: '/stock', name: 'Stock', component: Stock, beforeEnter: () => {
             const store = useUserStore()
             if (!store.userName) return '/login'
         }
     },
-    { path: '/scanBarCode', name: 'ScanBarCode', component: ScanBarCode }
+    {
+        path: '/caja', name: 'Caja', component: Caja, beforeEnter: () => {
+            const store = useUserStore()
+            if (!store.userName) return '/login'
+        }
+    }
 ]
 
 const router = createRouter({
