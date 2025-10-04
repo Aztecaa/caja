@@ -203,7 +203,11 @@ async function exportarExcel() {
         const ws = XLSX.utils.json_to_sheet(hojaDatos)
         XLSX.utils.book_append_sheet(wb, ws, 'Pagos')
         const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
-        const file = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+        const file = new File(
+            [excelBuffer],
+            `${user}_${fecha}.xlsx`,
+            { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+        )
 
         const userStore = useUserStore()
         const user = userStore.userName
@@ -240,7 +244,7 @@ watch([transferencias, qrs, debitosMC, debitosVS, ctactes, provs], guardarEnLoca
 watch(posnetSeleccionado, (nuevo) => {
     const posnet = posnets.value.find(p => p.nombre === nuevo)
     if (posnet) posnet.total = 0
-    
+
 })
 
 onMounted(() => {
