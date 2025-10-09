@@ -1,9 +1,9 @@
 <script setup>
 import { ref, onMounted } from "vue";
 import { io } from "socket.io-client";
-import { API_URL } from "../config.js";
+import { VITE_API_URL } from "../config.js";
 
-const socket = io(API_URL.replace("/api", ""));
+const socket = io(VITE_API_URL.replace("/api", ""));
 const stockSupervisor = ref([]);
 const mostrarModal = ref(false);
 const productoFormulario = ref({});

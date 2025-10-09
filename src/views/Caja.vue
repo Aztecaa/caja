@@ -1,13 +1,13 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { io } from "socket.io-client";
-import { API_URL } from "../config.js";
+import { VITE_API_URL } from "../config.js";
 import Chat from "../components/Chat.vue"; // ✅ chat importado acá
 import TablaCaja from "../components/TablaCaja.vue";
 
 const mostrarTabla = ref(false);
 
-const socket = io(API_URL.replace("/api", ""));
+const socket = io(VITE_API_URL.replace("/api", ""));
 
 // Estado
 const stockCaja = ref([]);

@@ -3,11 +3,15 @@
 import { ref, onMounted, watch, computed } from 'vue'
 import { useUserStore } from '../stores/user.js'
 import { io } from "socket.io-client";
-import { API_URL } from "../config.js";
+import { VITE_API_URL } from "../config.js";
 import Chat from '../components/Chat.vue'
 import * as XLSX from 'xlsx'
 
-const socket = io(API_URL.replace("/api", ""));
+console.log("Conectando a Socket.IO en:", import.meta.env.VITE_API_URL)
+const socket = io(import.meta.env.VITE_API_URL, {
+    transports: ["websocket", "polling"],
+    withCredentials: true,
+})
 
 const inputGeneral = ref('')
 const provs = ref([])
@@ -175,7 +179,7 @@ function confirmarEliminarTodo() {
 
 // exportar excel
 async function exportarExcel() {
-    loadingExcel.value = true
+    loadingExcel.value = true;
     try {
         const maxLength = Math.max(
             provs.value.length,
@@ -184,8 +188,9 @@ async function exportarExcel() {
             debitosMC.value.length,
             debitosVS.value.length,
             ctactes.value.length
-        )
-        const hojaDatos = []
+        );
+
+        const hojaDatos = [];
         for (let i = 0; i < maxLength; i++) {
             hojaDatos.push({
                 'Pago Prov': provs.value[i]?.monto || '',
@@ -195,47 +200,47 @@ async function exportarExcel() {
                 'Débito MC': debitosMC.value[i] || '',
                 'Débito VS': debitosVS.value[i] || '',
                 'Cta Cte': ctactes.value[i] || ''
-            })
+            });
         }
 
-        // Convertir a Excel
-        const wb = XLSX.utils.book_new()
-        const ws = XLSX.utils.json_to_sheet(hojaDatos)
-        XLSX.utils.book_append_sheet(wb, ws, 'Pagos')
-        const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
-        const file = new File(
-            [excelBuffer],
-            `${user}_${fecha}.xlsx`,
-            { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
-        )
+        const userStore = useUserStore();
+        const user = userStore.userName;
+        const fecha = new Date().toISOString().split('T')[0];
 
-        const userStore = useUserStore()
-        const user = userStore.userName
-        const fecha = new Date().toISOString().split('T')[0]
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet(hojaDatos);
+        XLSX.utils.book_append_sheet(wb, ws, 'Pagos');
 
-        const formData = new FormData()
-        formData.append('file', file, `${user}_${fecha}.xlsx`)
-        formData.append('user', user)
-        formData.append('fecha', fecha)
+        const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        const file = new File([excelBuffer], `${user}_${fecha}.xlsx`, {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        });
 
-        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/report/send`, {
+        const formData = new FormData();
+        formData.append('file', file, `${user}_${fecha}.xlsx`);
+        formData.append('user', user);
+        formData.append('fecha', fecha);
+
+        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/report`, {
             method: 'POST',
             body: formData
-        })
+        });
 
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error || 'Error al enviar el correo')
+        const data = await res.json();
+        console.log("Status:", res.status, "Data recibida:", data);
+        if (!res.ok) throw new Error(data.error || 'Error al enviar el correo');
 
-        // Mostrar toast con fade
-        toastMessage.value = '✅ Correo enviado con éxito'
-        showToast.value = true
-        setTimeout(() => showToast.value = false, 3000) // se oculta después de 3s
+        toastMessage.value = '✅ Correo enviado con éxito';
+        showToast.value = true;
+        setTimeout(() => showToast.value = false, 3000);
+
     } catch (err) {
-        toastMessage.value = '❌ Error al enviar el correo'
-        showToast.value = true
-        setTimeout(() => showToast.value = false, 3000)
+        console.error("❌ Error exportando Excel:", err);
+        toastMessage.value = '❌ Error al enviar el correo';
+        showToast.value = true;
+        setTimeout(() => showToast.value = false, 3000);
     } finally {
-        loadingExcel.value = false
+        loadingExcel.value = false;
     }
 }
 
