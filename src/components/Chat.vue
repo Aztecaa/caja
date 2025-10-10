@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useUserStore } from '../stores/user'
 import { io } from 'socket.io-client'
+import { VITE_API_URL } from '../config'
 import ConfirmModal from './ConfirmModal.vue'
 
 // modal delete
@@ -15,7 +16,7 @@ const newMessage = ref('')
 const socket = ref(null)
 
 const chatContainer = ref(null)
-const BASE_URL = import.meta.env.VITE_API_URL || window.location.origin
+const BASE_URL = VITE_API_URL || window.location.origin
 
 // enviar mensaje
 const enviarMensaje = async () => {

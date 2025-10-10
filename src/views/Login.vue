@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
+import { VITE_API_URL } from '../config'
 
 const router = useRouter()
 const store = useUserStore()
@@ -14,7 +15,7 @@ const iniciarSesion = async () => {
     error.value = ''
 
     try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/auth/login`, {
+        const res = await fetch(`${VITE_API_URL}/api/auth/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

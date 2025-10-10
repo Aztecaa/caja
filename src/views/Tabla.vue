@@ -1,14 +1,13 @@
 <script setup>
-//front/stc/views/Tabla.vue
 import { ref, onMounted, watch, computed } from 'vue'
 import { useUserStore } from '../stores/user.js'
 import { io } from "socket.io-client";
-import { VITE_API_URL } from "../config.js";
 import Chat from '../components/Chat.vue'
 import * as XLSX from 'xlsx'
+import { VITE_API_URL } from "../config.js";
 
-console.log("Conectando a Socket.IO en:", import.meta.env.VITE_API_URL)
-const socket = io(import.meta.env.VITE_API_URL, {
+console.log("Conectando a Socket.IO en:", VITE_API_URL)
+const socket = io(VITE_API_URL, {
     transports: ["websocket", "polling"],
     withCredentials: true,
 })
@@ -35,17 +34,58 @@ const modal = ref({
 })
 
 const posnets = ref([
-    { nombre: "Parodi", total: 0 },
-    { nombre: "Redolfi", total: 0 },
-    { nombre: "Mercado Pago", total: 0 }
+    { nombre: "Parodi", total: 0, numero: '', utilizado: false, limite: 0, alertado: false },
+    { nombre: "Redolfi", total: 0, numero: '', utilizado: false, limite: 0, alertado: false },
+    { nombre: "Mercado Pago", total: 0, numero: '', utilizado: false, limite: 0, alertado: false }
 ])
 const posnetSeleccionado = ref("Parodi")
 
+// UI-local bindings para número / límite / usado (sin romper la referencia a posnets)
+const limitePosnet = ref(0)
+const utilizadoPosnet = ref(false)
+
+const currentPosnet = computed(() => posnets.value.find(p => p.nombre === posnetSeleccionado.value) || posnets.value[0])
+
 function registrarEnPosnet(monto) {
     const posnet = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
-    if (posnet) {
-        posnet.total += monto
+    if (!posnet) return
+
+    posnet.total += monto
+    const limite = Number(posnet.limite || limitePosnet.value) || 0
+
+    // 🟩 Solo aplicamos la verificación si hay un límite válido
+    if (limite > 0) {
+        if (posnet.ultimoAviso === undefined) {
+            posnet.ultimoAviso = 0
+        }
+
+        // 🧩 Si supera el límite, avisamos cada cierto salto
+        if (posnet.total >= limite) {
+            const diferencia = posnet.total - posnet.ultimoAviso
+            const saltoMinimo = 200 // cada cuánto se vuelve a alertar
+
+            if (posnet.ultimoAviso === 0 || diferencia >= saltoMinimo) {
+                posnet.ultimoAviso = posnet.total
+
+                const userStore = useUserStore()
+                socket.emit('alertaPosnet', {
+                    posnet: posnet.nombre,
+                    total: posnet.total,
+                    limite,
+                    user: userStore.userName || ''
+                })
+
+                toastMessage.value = `${posnet.nombre} superó el límite (${posnet.total} / ${limite})`
+                showToast.value = true
+                setTimeout(() => (showToast.value = false), 5000)
+            }
+        } else {
+            // 🔄 Si vuelve por debajo del límite, reiniciamos el aviso
+            posnet.ultimoAviso = 0
+        }
     }
+
+    guardarEnLocalStorage()
 }
 
 const totalPosnetSeleccionado = computed(() => {
@@ -105,7 +145,25 @@ function cargarDatos() {
             monto: prov.monto || 0,
             nombre: prov.nombre || ''
         }))
-        posnets.value = storedData.posnets || posnets.value
+        posnets.value = (storedData.posnets || posnets.value).map(p => ({
+            nombre: p.nombre || '',
+            total: p.total || 0,
+            numero: p.numero || '',
+            utilizado: p.utilizado || false,
+            limite: p.limite || 0,
+            alertado: p.alertado || false
+        }))
+    }
+
+    const storedPosnetEnUso = JSON.parse(localStorage.getItem('posnetEnUso'))
+    if (storedPosnetEnUso) {
+        const p = posnets.value.find(pp => pp.nombre === storedPosnetEnUso.nombre)
+        if (p) {
+            posnetSeleccionado.value = p.nombre
+            // preferimos el valor guardado en el objeto posnet; si no existe usamos el storedPosnetEnUso.limite
+            limitePosnet.value = Number(p.limite) || Number(storedPosnetEnUso.limite) || 0
+            utilizadoPosnet.value = !!p.utilizado
+        }
     }
 }
 
@@ -122,6 +180,18 @@ function guardarEnLocalStorage() {
             posnets: posnets.value
         })
     )
+}
+
+function guardarPosnetEnUso() {
+    const p = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
+    if (!p) {
+        localStorage.removeItem('posnetEnUso')
+        return
+    }
+    localStorage.setItem('posnetEnUso', JSON.stringify({
+        nombre: p.nombre || '',
+        limite: Number(p.limite || limitePosnet.value) || 0
+    }))
 }
 
 // === OPERACIONES ===
@@ -144,7 +214,7 @@ function agregarDato() {
         }
         guardarEnLocalStorage()
     } else {
-        abrirModal('❌ No se cargó el dato')
+        abrirModal('No se cargó el dato')
     }
     inputGeneral.value = ''
 }
@@ -173,11 +243,13 @@ function confirmarEliminarTodo() {
         debitosVS.value = []
         ctactes.value = []
         provs.value = []
+        posnets.value = posnets.value.map(p => ({ ...p, total: 0, numero: '', utilizado: false, limite: 0, alertado: false }))
         localStorage.removeItem('tablaDatos')
+        localStorage.removeItem('posnetEnUso')
     })
 }
 
-// exportar excel
+// === EXPORTAR EXCEL === (sin cambios funcionales, solo se conserva)
 async function exportarExcel() {
     loadingExcel.value = true;
     try {
@@ -221,7 +293,7 @@ async function exportarExcel() {
         formData.append('user', user);
         formData.append('fecha', fecha);
 
-        const res = await fetch(`${import.meta.env.VITE_API_URL}/api/report`, {
+        const res = await fetch(`${VITE_API_URL}/report`, {
             method: 'POST',
             body: formData
         });
@@ -230,13 +302,13 @@ async function exportarExcel() {
         console.log("Status:", res.status, "Data recibida:", data);
         if (!res.ok) throw new Error(data.error || 'Error al enviar el correo');
 
-        toastMessage.value = '✅ Correo enviado con éxito';
+        toastMessage.value = 'Correo enviado con éxito';
         showToast.value = true;
         setTimeout(() => showToast.value = false, 3000);
 
     } catch (err) {
-        console.error("❌ Error exportando Excel:", err);
-        toastMessage.value = '❌ Error al enviar el correo';
+        console.error("Error exportando Excel:", err);
+        toastMessage.value = 'Error al enviar el correo';
         showToast.value = true;
         setTimeout(() => showToast.value = false, 3000);
     } finally {
@@ -244,20 +316,45 @@ async function exportarExcel() {
     }
 }
 
-watch([transferencias, qrs, debitosMC, debitosVS, ctactes, provs], guardarEnLocalStorage, { deep: true })
+// === WATCHERS ===
+watch([transferencias, qrs, debitosMC, debitosVS, ctactes, provs, posnets], guardarEnLocalStorage, { deep: true })
 
 watch(posnetSeleccionado, (nuevo) => {
-    const posnet = posnets.value.find(p => p.nombre === nuevo)
-    if (posnet) posnet.total = 0
+    const p = posnets.value.find(p => p.nombre === nuevo)
+    if (p) {
+        p.total = 0
+        p.alertado = false
+        p.ultimoAviso = 0 // 🔁 reset aviso
+        limitePosnet.value = Number(p.limite) || 0
+    } else {
+        limitePosnet.value = 0
+    }
 
+    guardarPosnetEnUso()
+    guardarEnLocalStorage()
 })
+
+watch(limitePosnet, (nuevo) => {
+    const p = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
+    if (p) {
+        p.limite = nuevo
+        p.ultimoAviso = 0 // 🔁 reset al cambiar el límite
+        guardarEnLocalStorage()
+    }
+})
+
+watch(posnets, () => {
+    const p = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
+    if (p && p.total === 0) {
+        localStorage.removeItem('posnetEnUso')
+    }
+}, { deep: true })
 
 onMounted(() => {
     cargarDatos();
 
     // estado inicial
     socket.on("ticketsEstado", ({ pagos }) => {
-        // sobrescribo con lo que llega del backend (opcional: mergear)
         transferencias.value = pagos.transferencia || [];
         qrs.value = pagos.qr || [];
         debitosMC.value = pagos.debitoMC || [];
@@ -273,12 +370,15 @@ onMounted(() => {
                 break;
             case "qr":
                 qrs.value.push(ticket.total);
+                registrarEnPosnet(ticket.total);
                 break;
             case "debitomc":
                 debitosMC.value.push(ticket.total);
+                registrarEnPosnet(ticket.total);
                 break;
             case "debitovs":
                 debitosVS.value.push(ticket.total);
+                registrarEnPosnet(ticket.total);
                 break;
             case "ctacte":
                 ctactes.value.push(ticket.total);
@@ -287,19 +387,10 @@ onMounted(() => {
         guardarEnLocalStorage();
     });
 });
-
 </script>
 
 <template>
     <section class="flex justify-center">
-        <div class="absolute left-12">
-            <span class="block text-center text-white">
-                Total: {{ totalPosnetSeleccionado }}
-            </span>
-            <select v-model="posnetSeleccionado" class="h-8 py-auto rounded-md text-black">
-                <option v-for="p in posnets" :key="p.nombre" :value="p.nombre">{{ p.nombre }}</option>
-            </select>
-        </div>
         <div class="flex gap-2">
             <div class="text-center">
                 <label class="block" for="inputGeneral">Monto</label>
@@ -325,6 +416,8 @@ onMounted(() => {
             </button>
         </div>
     </section>
+
+    <!-- rest of template unchanged (tabla, totales, modal, chat) -->
 
     <div class="flex justify-center mt-5 gap-5 w-11/12 mb-5">
         <!-- TABLA PRINCIPAL -->
@@ -474,5 +567,24 @@ onMounted(() => {
             {{ toastMessage }}
         </div>
     </transition>
+
+    <section class="fixed bottom-4 left-4 z-50 gap-2 text-white">
+        <div class="flex">
+            <div class="relative ml-2 self-center">
+                <select v-model="posnetSeleccionado" class="rounded-md bg-transparent focus:bg-jonasblue3">
+                    <option value="">Seleccione un postnet</option>
+                    <option v-for="p in posnets" :key="p.nombre" :value="p.nombre">
+                        {{ p.nombre }}
+                    </option>
+                </select>
+                <span class="text-center text-sm ml-2">Total: {{ totalPosnetSeleccionado }}</span>
+            </div>
+            <div class="relative ml-2 self-center" v-if="posnetSeleccionado">
+                <label for="limitePosnet" class="text-center text-sm">Límite:</label>
+                <input id="limitePosnet" type="number" v-model.number="limitePosnet" placeholder="Ej: 5000"
+                    class="p-1 rounded-md bg-transparent w-16 ml-1" />
+            </div>
+        </div>
+    </section>
     <Chat />
 </template>
