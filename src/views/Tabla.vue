@@ -33,64 +33,64 @@ const modal = ref({
     canConfirm: false
 })
 
-const posnets = ref([
+const postnets = ref([
     { nombre: "Parodi", total: 0, numero: '', utilizado: false, limite: 0, alertado: false },
     { nombre: "Redolfi", total: 0, numero: '', utilizado: false, limite: 0, alertado: false },
     { nombre: "Mercado Pago", total: 0, numero: '', utilizado: false, limite: 0, alertado: false }
 ])
-const posnetSeleccionado = ref("Parodi")
+const postnetSeleccionado = ref("Parodi")
 
-// UI-local bindings para número / límite / usado (sin romper la referencia a posnets)
-const limitePosnet = ref(0)
-const utilizadoPosnet = ref(false)
+// UI-local bindings para número / límite / usado (sin romper la referencia a postnets)
+const limitePostnet = ref(0)
+const utilizadoPostnet = ref(false)
 
-const currentPosnet = computed(() => posnets.value.find(p => p.nombre === posnetSeleccionado.value) || posnets.value[0])
+const currentPostnet = computed(() => postnets.value.find(p => p.nombre === postnetSeleccionado.value) || postnets.value[0])
 
-function registrarEnPosnet(monto) {
-    const posnet = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
-    if (!posnet) return
+function registrarEnPostnet(monto) {
+    const postnet = postnets.value.find(p => p.nombre === postnetSeleccionado.value)
+    if (!postnet) return
 
-    posnet.total += monto
-    const limite = Number(posnet.limite || limitePosnet.value) || 0
+    postnet.total += monto
+    const limite = Number(postnet.limite || limitePostnet.value) || 0
 
     // 🟩 Solo aplicamos la verificación si hay un límite válido
     if (limite > 0) {
-        if (posnet.ultimoAviso === undefined) {
-            posnet.ultimoAviso = 0
+        if (postnet.ultimoAviso === undefined) {
+            postnet.ultimoAviso = 0
         }
 
         // 🧩 Si supera el límite, avisamos cada cierto salto
-        if (posnet.total >= limite) {
-            const diferencia = posnet.total - posnet.ultimoAviso
+        if (postnet.total >= limite) {
+            const diferencia = postnet.total - postnet.ultimoAviso
             const saltoMinimo = 200 // cada cuánto se vuelve a alertar
 
-            if (posnet.ultimoAviso === 0 || diferencia >= saltoMinimo) {
-                posnet.ultimoAviso = posnet.total
+            if (postnet.ultimoAviso === 0 || diferencia >= saltoMinimo) {
+                postnet.ultimoAviso = postnet.total
 
                 const userStore = useUserStore()
-                socket.emit('alertaPosnet', {
-                    posnet: posnet.nombre,
-                    total: posnet.total,
+                socket.emit('alertaPostnet', {
+                    postnet: postnet.nombre,
+                    total: postnet.total,
                     limite,
                     user: userStore.userName || ''
                 })
 
-                toastMessage.value = `${posnet.nombre} superó el límite (${posnet.total} / ${limite})`
+                toastMessage.value = `${postnet.nombre} superó el límite (${postnet.total} / ${limite})`
                 showToast.value = true
                 setTimeout(() => (showToast.value = false), 5000)
             }
         } else {
             // 🔄 Si vuelve por debajo del límite, reiniciamos el aviso
-            posnet.ultimoAviso = 0
+            postnet.ultimoAviso = 0
         }
     }
 
     guardarEnLocalStorage()
 }
 
-const totalPosnetSeleccionado = computed(() => {
-    const posnet = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
-    return posnet ? posnet.total : 0
+const totalPostnetSeleccionado = computed(() => {
+    const postnet = postnets.value.find(p => p.nombre === postnetSeleccionado.value)
+    return postnet ? postnet.total : 0
 })
 
 let timer = null
@@ -145,7 +145,7 @@ function cargarDatos() {
             monto: prov.monto || 0,
             nombre: prov.nombre || ''
         }))
-        posnets.value = (storedData.posnets || posnets.value).map(p => ({
+        postnets.value = (storedData.postnets || postnets.value).map(p => ({
             nombre: p.nombre || '',
             total: p.total || 0,
             numero: p.numero || '',
@@ -155,14 +155,14 @@ function cargarDatos() {
         }))
     }
 
-    const storedPosnetEnUso = JSON.parse(localStorage.getItem('posnetEnUso'))
-    if (storedPosnetEnUso) {
-        const p = posnets.value.find(pp => pp.nombre === storedPosnetEnUso.nombre)
+    const storedPostnetEnUso = JSON.parse(localStorage.getItem('postnetEnUso'))
+    if (storedPostnetEnUso) {
+        const p = postnets.value.find(pp => pp.nombre === storedPostnetEnUso.nombre)
         if (p) {
-            posnetSeleccionado.value = p.nombre
-            // preferimos el valor guardado en el objeto posnet; si no existe usamos el storedPosnetEnUso.limite
-            limitePosnet.value = Number(p.limite) || Number(storedPosnetEnUso.limite) || 0
-            utilizadoPosnet.value = !!p.utilizado
+            postnetSeleccionado.value = p.nombre
+            // preferimos el valor guardado en el objeto postnet; si no existe usamos el storedPostnetEnUso.limite
+            limitePostnet.value = Number(p.limite) || Number(storedPostnetEnUso.limite) || 0
+            utilizadoPostnet.value = !!p.utilizado
         }
     }
 }
@@ -177,20 +177,20 @@ function guardarEnLocalStorage() {
             debitosVS: debitosVS.value,
             ctactes: ctactes.value,
             provs: provs.value,
-            posnets: posnets.value
+            postnets: postnets.value
         })
     )
 }
 
-function guardarPosnetEnUso() {
-    const p = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
+function guardarPostnetEnUso() {
+    const p = postnets.value.find(p => p.nombre === postnetSeleccionado.value)
     if (!p) {
-        localStorage.removeItem('posnetEnUso')
+        localStorage.removeItem('postnetEnUso')
         return
     }
-    localStorage.setItem('posnetEnUso', JSON.stringify({
+    localStorage.setItem('postnetEnUso', JSON.stringify({
         nombre: p.nombre || '',
-        limite: Number(p.limite || limitePosnet.value) || 0
+        limite: Number(p.limite || limitePostnet.value) || 0
     }))
 }
 
@@ -205,9 +205,9 @@ function agregarDato() {
 
         switch (tipo) {
             case 'T': transferencias.value.push(monto); break
-            case 'Q': qrs.value.push(monto); registrarEnPosnet(monto); break
-            case 'M': debitosMC.value.push(monto); registrarEnPosnet(monto); break
-            case 'V': debitosVS.value.push(monto); registrarEnPosnet(monto); break
+            case 'Q': qrs.value.push(monto); registrarEnPostnet(monto); break
+            case 'M': debitosMC.value.push(monto); registrarEnPostnet(monto); break
+            case 'V': debitosVS.value.push(monto); registrarEnPostnet(monto); break
             case 'CC': ctactes.value.push(monto); break
             case 'P': provs.value.push({ monto, nombre: '' }); break
             default: console.error('Tipo desconocido:', tipo)
@@ -243,9 +243,9 @@ function confirmarEliminarTodo() {
         debitosVS.value = []
         ctactes.value = []
         provs.value = []
-        posnets.value = posnets.value.map(p => ({ ...p, total: 0, numero: '', utilizado: false, limite: 0, alertado: false }))
+        postnets.value = postnets.value.map(p => ({ ...p, total: 0, numero: '', utilizado: false, limite: 0, alertado: false }))
         localStorage.removeItem('tablaDatos')
-        localStorage.removeItem('posnetEnUso')
+        localStorage.removeItem('postnetEnUso')
     })
 }
 
@@ -317,25 +317,25 @@ async function exportarExcel() {
 }
 
 // === WATCHERS ===
-watch([transferencias, qrs, debitosMC, debitosVS, ctactes, provs, posnets], guardarEnLocalStorage, { deep: true })
+watch([transferencias, qrs, debitosMC, debitosVS, ctactes, provs, postnets], guardarEnLocalStorage, { deep: true })
 
-watch(posnetSeleccionado, (nuevo) => {
-    const p = posnets.value.find(p => p.nombre === nuevo)
+watch(postnetSeleccionado, (nuevo) => {
+    const p = postnets.value.find(p => p.nombre === nuevo)
     if (p) {
         p.total = 0
         p.alertado = false
         p.ultimoAviso = 0 // 🔁 reset aviso
-        limitePosnet.value = Number(p.limite) || 0
+        limitePostnet.value = Number(p.limite) || 0
     } else {
-        limitePosnet.value = 0
+        limitePostnet.value = 0
     }
 
-    guardarPosnetEnUso()
+    guardarPostnetEnUso()
     guardarEnLocalStorage()
 })
 
-watch(limitePosnet, (nuevo) => {
-    const p = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
+watch(limitePostnet, (nuevo) => {
+    const p = postnets.value.find(p => p.nombre === postnetSeleccionado.value)
     if (p) {
         p.limite = nuevo
         p.ultimoAviso = 0 // 🔁 reset al cambiar el límite
@@ -343,10 +343,10 @@ watch(limitePosnet, (nuevo) => {
     }
 })
 
-watch(posnets, () => {
-    const p = posnets.value.find(p => p.nombre === posnetSeleccionado.value)
+watch(postnets, () => {
+    const p = postnets.value.find(p => p.nombre === postnetSeleccionado.value)
     if (p && p.total === 0) {
-        localStorage.removeItem('posnetEnUso')
+        localStorage.removeItem('postnetEnUso')
     }
 }, { deep: true })
 
@@ -370,15 +370,15 @@ onMounted(() => {
                 break;
             case "qr":
                 qrs.value.push(ticket.total);
-                registrarEnPosnet(ticket.total);
+                registrarEnPostnet(ticket.total);
                 break;
             case "debitomc":
                 debitosMC.value.push(ticket.total);
-                registrarEnPosnet(ticket.total);
+                registrarEnPostnet(ticket.total);
                 break;
             case "debitovs":
                 debitosVS.value.push(ticket.total);
-                registrarEnPosnet(ticket.total);
+                registrarEnPostnet(ticket.total);
                 break;
             case "ctacte":
                 ctactes.value.push(ticket.total);
@@ -571,17 +571,17 @@ onMounted(() => {
     <section class="fixed bottom-4 left-4 z-50 gap-2 text-white">
         <div class="flex">
             <div class="relative ml-2 self-center">
-                <select v-model="posnetSeleccionado" class="rounded-md bg-transparent focus:bg-jonasblue3">
+                <select v-model="postnetSeleccionado" class="rounded-md bg-transparent focus:bg-jonasblue3">
                     <option value="">Seleccione un postnet</option>
-                    <option v-for="p in posnets" :key="p.nombre" :value="p.nombre">
+                    <option v-for="p in postnets" :key="p.nombre" :value="p.nombre">
                         {{ p.nombre }}
                     </option>
                 </select>
-                <span class="text-center text-sm ml-2">Total: {{ totalPosnetSeleccionado }}</span>
+                <span class="text-center text-sm ml-2">Total: {{ totalPostnetSeleccionado }}</span>
             </div>
-            <div class="relative ml-2 self-center" v-if="posnetSeleccionado">
-                <label for="limitePosnet" class="text-center text-sm">Límite:</label>
-                <input id="limitePosnet" type="number" v-model.number="limitePosnet" placeholder="Ej: 5000"
+            <div class="relative ml-2 self-center" v-if="postnetSeleccionado">
+                <label for="limitePostnet" class="text-center text-sm">Límite:</label>
+                <input id="limitePostnet" type="number" v-model.number="limitePostnet" placeholder="Ej: 5000"
                     class="p-1 rounded-md bg-transparent w-16 ml-1" />
             </div>
         </div>

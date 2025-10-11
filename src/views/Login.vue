@@ -15,7 +15,7 @@ const iniciarSesion = async () => {
     error.value = ''
 
     try {
-        const res = await fetch(`${VITE_API_URL}/api/auth/login`, {
+        const res = await fetch(`${VITE_API_URL}/auth/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
