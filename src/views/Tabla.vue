@@ -293,6 +293,8 @@ async function exportarExcel() {
         formData.append('user', user);
         formData.append('fecha', fecha);
 
+        XLSX.writeFile(wb, `${user}_${fecha}.xlsx`);
+
         const res = await fetch(`${VITE_API_URL}/report`, {
             method: 'POST',
             body: formData
