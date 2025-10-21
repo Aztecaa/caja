@@ -125,7 +125,7 @@ onMounted(() => {
 
         <!-- Modal -->
         <div v-if="mostrarModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-            <div class="bg-white dark:bg-slate-700 p-6 rounded shadow w-96 relative">
+            <div class="bg-jonasblue2 dark:bg-slate-700 p-6 rounded shadow w-96 relative">
                 <h2 class="text-lg font-bold mb-4">Agregar / Editar Producto</h2>
 
                 <div class="mb-2">

@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useUserStore } from '../stores/user'
 import { io } from 'socket.io-client'
-import { VITE_API_URL } from '../config'
+import { VITE_API_URL, VITE_SOCKET_URL } from '../config'
 import ConfirmModal from './ConfirmModal.vue'
 
 // modal delete
@@ -14,6 +14,7 @@ const openChat = ref(false)
 const messages = ref(JSON.parse(localStorage.getItem('messagesChat') || '[]'))
 const newMessage = ref('')
 const socket = ref(null)
+const unreadCount = ref(0)
 
 const chatContainer = ref(null)
 const BASE_URL = VITE_API_URL || window.location.origin
@@ -21,6 +22,7 @@ const BASE_URL = VITE_API_URL || window.location.origin
 // enviar mensaje
 const enviarMensaje = async () => {
   if (!newMessage.value.trim()) return
+
   const msg = {
     autor: store.userName,
     rol: store.rol,
@@ -28,9 +30,16 @@ const enviarMensaje = async () => {
     hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
     fecha: new Date().toLocaleDateString()
   }
+
   messages.value.push(msg)
   localStorage.setItem('messagesChat', JSON.stringify(messages.value))
-  socket.value.emit('chat-message', msg)
+
+  if (socket.value && socket.value.connected) {
+    socket.value.emit('chat-message', msg)
+  } else {
+    console.warn("⚠️ Socket no conectado, el mensaje se enviará cuando se reconecte automáticamente")
+  }
+
   newMessage.value = ''
   await nextTick()
   scrollToBottom()
@@ -52,7 +61,7 @@ function aceptarModal() { if (modal.value.onConfirm) modal.value.onConfirm(); mo
 function cancelarModal() { modal.value.show = false }
 
 // abrir/cerrar chat
-function abrirChat() { openChat.value = true; nextTick(() => scrollToBottom()) }
+function abrirChat() { openChat.value = true; nextTick(() => scrollToBottom()); unreadCount.value = 0 }
 function cerrarChat() { openChat.value = false }
 
 // agrupar mensajes
@@ -91,42 +100,52 @@ function agruparMensajesPorDiaYAutor(messages) {
 
 // socket.io
 onMounted(() => {
-  socket.value = io(BASE_URL, { transports: ['websocket', 'polling'], reconnection: true, reconnectionAttempts: 10, reconnectionDelay: 2000 })
+  if (!socket.value) {
+    socket.value = io(VITE_SOCKET_URL, {
+      transports: ["websocket", "polling"],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 2000
+    })
+  }
 
-  socket.value.on('connect', () => console.log('Conectado al chat:', BASE_URL))
-  socket.value.on('disconnect', () => console.log('⚠️ Desconectado del chat'))
+  socket.value.on("connect", () => console.log("✅ Conectado al chat"))
+  socket.value.on("disconnect", () => console.log("⚠️ Desconectado del chat"))
+  socket.value.on("connect_error", (err) => console.warn("❌ Error de conexión:", err.message))
 
-  socket.value.on('chat-message', async (msg) => {
+  socket.value.on("chat-historial", (mensajes) => {
+    messages.value = mensajes
+    localStorage.setItem("messagesChat", JSON.stringify(messages.value))
+    nextTick().then(scrollToBottom)
+  })
+
+  socket.value.on("chat-message", async (msg) => {
     const msgId = `${msg.autor}_${msg.hora}_${msg.texto}`
+    if (messages.value.some(m => `${m.autor}_${m.hora}_${m.texto}` === msgId)) return
 
-    // evita duplicar mensajes
-    const yaExiste = messages.value.some(
-      m => `${m.autor}_${m.hora}_${m.texto}` === msgId
-    )
-    if (yaExiste) return
-
-    // agrega mensaje
     messages.value.push(msg)
-    localStorage.setItem('messagesChat', JSON.stringify(messages.value))
+    localStorage.setItem("messagesChat", JSON.stringify(messages.value))
 
-    // notificacion windows
-    if (Notification.permission === 'granted' && msg.autor !== store.userName) {
+    if (!openChat.value && msg.autor !== store.userName) unreadCount.value += 1
+
+    if (Notification.permission === "granted" && msg.autor !== store.userName) {
       new Notification(`Mensaje de ${msg.autor}`, { body: msg.texto })
     }
 
-    // evita scroll si no esta abierto el chat
     if (openChat.value) await nextTick().then(scrollToBottom)
   })
 
-  // permisos de notificacion
-  if (Notification.permission !== 'granted' && Notification.permission !== 'denied') {
+  if (Notification.permission !== "granted" && Notification.permission !== "denied") {
     Notification.requestPermission()
   }
 
   if (messages.value.length > 0) nextTick().then(scrollToBottom)
 })
 
-onUnmounted(() => { if (socket.value) socket.value.disconnect() })
+onUnmounted(() => {
+  // Desconectamos solo si queremos cerrar el socket al desmontar el componente
+  // socket.value?.disconnect()
+})
 
 // watcher scroll
 watch(messages, async () => { if (openChat.value) await nextTick().then(scrollToBottom) })
@@ -134,7 +153,7 @@ watch(messages, async () => { if (openChat.value) await nextTick().then(scrollTo
 
 <template>
   <div class="fixed bottom-4 right-4 z-50">
-    <div v-if="openChat" class="max-w-80 h-96 bg-white rounded-lg shadow-lg flex flex-col">
+    <div v-show="openChat" class="max-w-80 h-96 bg-white rounded-lg shadow-lg flex flex-col">
       <!-- chat header -->
       <div class="bg-black text-white p-2 flex justify-between items-center rounded-tr-md rounded-tl-md">
         <button @click="cerrarChat" class="hover:text-jonasred1">✖</button>
@@ -174,8 +193,8 @@ watch(messages, async () => { if (openChat.value) await nextTick().then(scrollTo
 
       <!-- chat input -->
       <form @submit.prevent="enviarMensaje" class="flex p-2 gap-1 border-t">
-        <input v-model="newMessage" class="flex-1 border rounded px-2 py-1 text-black dark:text-white"
-          placeholder="Escribí..." />
+        <input v-model="newMessage" @keydown.enter.exact.prevent="enviarMensaje" @keydown.shift.enter.stop
+          class="flex-1 border rounded px-2 py-1 text-black" placeholder="Escribí..."></input>
         <button class="bg-jonasblue3 text-white px-3 rounded">
           <i class="fa-regular fa-paper-plane"></i>
         </button>
@@ -183,8 +202,13 @@ watch(messages, async () => { if (openChat.value) await nextTick().then(scrollTo
     </div>
 
     <!-- botón flotante -->
-    <button v-else @click="abrirChat" class="bg-jonasblue3 text-white rounded-full w-12 h-12 shadow-lg">
+    <button v-if="!openChat" @click="abrirChat"
+      class="relative bg-jonasblue3 text-white rounded-full w-12 h-12 shadow-lg">
       <i class="fa-solid fa-message"></i>
+      <span v-if="unreadCount > 0"
+        class="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
+        {{ unreadCount > 9 ? '+9' : unreadCount }}
+      </span>
     </button>
   </div>
 

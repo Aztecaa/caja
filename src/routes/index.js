@@ -9,18 +9,8 @@ import Tabla from '../views/Tabla.vue'
 const routes = [
     { path: '/', name: 'Login', component: Login },
     { path: '/tabla', name: 'Tabla', component: Tabla },
-    {
-        path: '/stock', name: 'Stock', component: Stock, beforeEnter: () => {
-            const store = useUserStore()
-            if (!store.userName) return '/login'
-        }
-    },
-    {
-        path: '/caja', name: 'Caja', component: Caja, beforeEnter: () => {
-            const store = useUserStore()
-            if (!store.userName) return '/login'
-        }
-    }
+    { path: '/stock', name: 'Stock', component: Stock },
+    { path: '/caja', name: 'Caja', component: Caja }
 ]
 
 const router = createRouter({
@@ -28,45 +18,18 @@ const router = createRouter({
     routes
 })
 
-// Middleware global para proteger rutas
+// Middleware global para proteger solo el login
 router.beforeEach((to, from, next) => {
     const isAuthenticated = localStorage.getItem('rol')
 
     if (to.name !== 'Login' && !isAuthenticated) {
-        next({ name: 'Login' }) // Si no está autenticado, lo manda al login
+        next({ name: 'Login' }) // si no está autenticado, va al login
     } else if (to.name === 'Login' && isAuthenticated) {
-        // Si ya está logueado y va al login, redirigirlo a su ruta
-        const rol = localStorage.getItem('rol')
-        if (rol === 'supervisor') {
-            next({ name: 'Supervisor' })
-        } else if (rol === 'caja') {
-            next({ name: 'Caja' })
-        } else {
-            next({ name: 'Tabla' })
-        }
+        // si ya está logueado, redirige a Tabla o Caja según prefieras
+        next({ name: 'Tabla' })
     } else {
         next()
     }
 })
 
 export default router
-
-router.beforeEach((to, from, next) => {
-    const isAuthenticated = localStorage.getItem('rol')
-
-    if (to.name !== 'Login' && !isAuthenticated) {
-        next({ name: 'Login' }) // Si no está autenticado, lo manda al login
-    } else if (to.name === 'Login' && isAuthenticated) {
-        // Si ya está logueado y va al login, redirigirlo a su ruta
-        const rol = localStorage.getItem('rol')
-        if (rol === 'supervisor') {
-            next({ name: 'Supervisor' })
-        } else if (rol === 'caja') {
-            next({ name: 'Caja' })
-        } else {
-            next({ name: 'Tabla' })
-        }
-    } else {
-        next()
-    }
-})

@@ -132,10 +132,10 @@ function limpiarTickets() {
   <div class="w-8/12 p-4 mx-auto">
     <h2 class="text-xl font-bold mb-4">🛒 Caja - Ventas</h2>
     <div class="flex items-center gap-2">
-      <input v-model="codigoCaja" @keyup.enter="manejarCodigoCaja" class="border p-2 rounded w-full"
+      <input v-model="codigoCaja" @keyup.enter="manejarCodigoCaja" class="border p-2 rounded w-full text-black dark:text-white"
         placeholder="Escanea código (PageDown = multiplicador)" />
       <span class="w-10 border p-2 rounded">x{{ multiplicador }}</span>
-      <select v-model="metodoPago" class="border p-2 rounded">
+      <select v-model="metodoPago" class="border p-2 rounded text-black dark:text-white">
         <option value="transferencia">Transferencia</option>
         <option value="qr">QR</option>
         <option value="debitomc">Débito MC</option>

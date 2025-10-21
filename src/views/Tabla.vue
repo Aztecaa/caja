@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, watch, computed, nextTick } from 'vue'
 import { useUserStore } from '../stores/user.js'
 import { io } from "socket.io-client";
 import Chat from '../components/Chat.vue'
@@ -19,6 +19,15 @@ const qrs = ref([])
 const debitosMC = ref([])
 const debitosVS = ref([])
 const ctactes = ref([])
+
+const refsColumnas = {
+    provs: ref(null),
+    transferencias: ref(null),
+    qrs: ref(null),
+    debitosMC: ref(null),
+    debitosVS: ref(null),
+    ctactes: ref(null)
+}
 
 const loadingExcel = ref(false)
 const toastMessage = ref('')
@@ -167,6 +176,14 @@ function cargarDatos() {
     }
 }
 
+function scrollToBottom(refElemento) {
+    if (!refElemento?.value) return
+    nextTick(() => {
+        const el = refElemento.value
+        el.scrollTop = el.scrollHeight
+    })
+}
+
 function guardarEnLocalStorage() {
     localStorage.setItem(
         'tablaDatos',
@@ -204,12 +221,12 @@ function agregarDato() {
         const monto = Number(match[2])
 
         switch (tipo) {
-            case 'T': transferencias.value.push(monto); break
-            case 'Q': qrs.value.push(monto); registrarEnPostnet(monto); break
-            case 'M': debitosMC.value.push(monto); registrarEnPostnet(monto); break
-            case 'V': debitosVS.value.push(monto); registrarEnPostnet(monto); break
-            case 'CC': ctactes.value.push(monto); break
-            case 'P': provs.value.push({ monto, nombre: '' }); break
+            case 'T': transferencias.value.push(monto), scrollToBottom(refsColumnas.transferencias); break
+            case 'Q': qrs.value.push(monto); registrarEnPostnet(monto), scrollToBottom(refsColumnas.qrs); break
+            case 'M': debitosMC.value.push(monto); registrarEnPostnet(monto), scrollToBottom(refsColumnas.debitosMC); break
+            case 'V': debitosVS.value.push(monto); registrarEnPostnet(monto), scrollToBottom(refsColumnas.debitosVS); break
+            case 'CC': ctactes.value.push(monto), scrollToBottom(refsColumnas.ctactes); break
+            case 'P': provs.value.push({ monto, nombre: '' }), scrollToBottom(refsColumnas.provs); break
             default: console.error('Tipo desconocido:', tipo)
         }
         guardarEnLocalStorage()
@@ -248,6 +265,7 @@ function confirmarEliminarTodo() {
         localStorage.removeItem('postnetEnUso')
     })
 }
+
 
 // === EXPORTAR EXCEL === (sin cambios funcionales, solo se conserva)
 async function exportarExcel() {
@@ -369,21 +387,26 @@ onMounted(() => {
         switch (ticket.metodoPago) {
             case "transferencia":
                 transferencias.value.push(ticket.total);
+                scrollToBottom(refsColumnas.transferencias);
                 break;
             case "qr":
                 qrs.value.push(ticket.total);
                 registrarEnPostnet(ticket.total);
+                scrollToBottom(refsColumnas.qrs);
                 break;
             case "debitomc":
                 debitosMC.value.push(ticket.total);
                 registrarEnPostnet(ticket.total);
+                scrollToBottom(refsColumnas.debitosMC);
                 break;
             case "debitovs":
                 debitosVS.value.push(ticket.total);
                 registrarEnPostnet(ticket.total);
+                scrollToBottom(refsColumnas.debitosVS);
                 break;
             case "ctacte":
                 ctactes.value.push(ticket.total);
+                scrollToBottom(refsColumnas.ctactes);
                 break;
         }
         guardarEnLocalStorage();
@@ -438,7 +461,7 @@ onMounted(() => {
                 <tbody>
                     <tr class="grid grid-cols-6 text-sm">
                         <!-- PROVS -->
-                        <td
+                        <td :ref="refsColumnas.provs"
                             class="p-2 border-r-2 bg-tablecolor2 border-[#242424] break-words max-h-[calc(100vh-200px)] overflow-y-auto">
                             <div class="flex flex-col gap-1">
                                 <div v-for="(item, index) in provs" :key="'prov' + index" class="flex flex-col min-w-0">
@@ -457,7 +480,8 @@ onMounted(() => {
                         </td>
 
                         <!-- TRANSF -->
-                        <td class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                        <td :ref="refsColumnas.transferencias"
+                            class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
                             <div v-for="(valor, index) in transferencias" :key="'t' + index"
                                 class="flex justify-between items-center gap-2 min-w-0">
                                 <span class="break-all truncate">{{ valor }}</span>
@@ -469,7 +493,8 @@ onMounted(() => {
                         </td>
 
                         <!-- QR -->
-                        <td class="p-2 bg-tablecolor2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                        <td :ref="refsColumnas.qrs"
+                            class="p-2 bg-tablecolor2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
                             <div v-for="(valor, index) in qrs" :key="'q' + index"
                                 class="flex justify-between items-center gap-2 min-w-0">
                                 <span class="break-all truncate">{{ valor }}</span>
@@ -481,7 +506,8 @@ onMounted(() => {
                         </td>
 
                         <!-- DÉBITO MC -->
-                        <td class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                        <td :ref="refsColumnas.debitosMC"
+                            class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
                             <div v-for="(valor, index) in debitosMC" :key="'dmc' + index"
                                 class="flex justify-between items-center gap-2 min-w-0">
                                 <span class="break-all truncate">{{ valor }}</span>
@@ -493,7 +519,8 @@ onMounted(() => {
                         </td>
 
                         <!-- DÉBITO VS -->
-                        <td class="p-2 bg-tablecolor2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                        <td :ref="refsColumnas.debitosVS"
+                            class="p-2 bg-tablecolor2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
                             <div v-for="(valor, index) in debitosVS" :key="'dvs' + index"
                                 class="flex justify-between items-center gap-2 min-w-0">
                                 <span class="break-all truncate">{{ valor }}</span>
@@ -505,7 +532,8 @@ onMounted(() => {
                         </td>
 
                         <!-- CTA CTE -->
-                        <td class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
+                        <td :ref="refsColumnas.ctactes"
+                            class="p-2 break-words max-h-[calc(100vh-200px)] overflow-y-auto">
                             <div v-for="(valor, index) in ctactes" :key="'ctactes' + index"
                                 class="flex justify-between items-center gap-2 min-w-0">
                                 <span class="break-all truncate">{{ valor }}</span>

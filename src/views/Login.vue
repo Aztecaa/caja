@@ -1,18 +1,22 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { VITE_API_URL } from '../config'
 
 const router = useRouter()
+const route = useRoute()
 const store = useUserStore()
 
 const userName = ref('')
 const password = ref('')
 const error = ref('')
+const loading = ref(false)  // nuevo
 
 const iniciarSesion = async () => {
+    if (loading.value) return  // evitar múltiples envíos
     error.value = ''
+    loading.value = true
 
     try {
         const res = await fetch(`${VITE_API_URL}/auth/login`, {
@@ -35,6 +39,8 @@ const iniciarSesion = async () => {
     } catch (err) {
         error.value = err.message
         console.log(err)
+    } finally {
+        loading.value = false
     }
 }
 </script>
@@ -47,20 +53,22 @@ const iniciarSesion = async () => {
             <form @submit.prevent="iniciarSesion">
                 <div class="mb-4">
                     <label class="block mb-1 font-medium text-black">Usuario</label>
-                    <input v-model="userName" type="text" class="w-full text-black dark:text-white px-3 py-2 border rounded-md"
-                        required />
+                    <input v-model="userName" type="text"
+                        class="w-full text-black dark:text-white px-3 py-2 border rounded-md" required />
                 </div>
 
                 <div class="mb-4">
                     <label class="block mb-1 font-medium text-black">Contraseña</label>
-                    <input v-model="password" type="password" class="w-full text-black dark:text-white px-3 py-2 border rounded-md"
-                        required />
+                    <input v-model="password" type="password"
+                        class="w-full text-black dark:text-white px-3 py-2 border rounded-md" required />
                 </div>
 
                 <div v-if="error" class="text-jonasred1 text-sm mb-2">{{ error }}</div>
 
-                <button type="submit" class="w-full bg-jonasblue1 hover:bg-jonasblue2 text-white py-2 rounded-md">
-                    Entrar
+                <button type="submit"
+                    class="w-full bg-jonasblue1 hover:bg-jonasblue2 text-white py-2 rounded-md disabled:opacity-50"
+                    :disabled="loading">
+                    {{ loading ? 'Cargando...' : 'Entrar' }}
                 </button>
             </form>
         </div>
