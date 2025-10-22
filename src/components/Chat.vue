@@ -1,200 +1,215 @@
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, onMounted, nextTick, watch } from 'vue'
 import { useUserStore } from '../stores/user'
 import { io } from 'socket.io-client'
-import { VITE_API_URL, VITE_SOCKET_URL } from '../config'
+import { VITE_SOCKET_URL } from '../config'
 import ConfirmModal from './ConfirmModal.vue'
 
-// modal delete
+// --- Modal de confirmación ---
 const modal = ref({ show: false, message: '', onConfirm: null })
 
-// usuarios y chat
+// --- Usuario logueado ---
 const store = useUserStore()
 const openChat = ref(false)
-const messages = ref(JSON.parse(localStorage.getItem('messagesChat') || '[]'))
 const newMessage = ref('')
-const socket = ref(null)
+
+const unreadUsers = ref([]) // usuarios con mensajes nuevos
 const unreadCount = ref(0)
-
 const chatContainer = ref(null)
-const BASE_URL = VITE_API_URL || window.location.origin
 
-// enviar mensaje
+// --- Lista de usuarios disponibles ---
+const usuariosDisponibles = ["Mario", "Nacho", "Lucas", "Augusto"].filter(u => u !== store.userName)
+
+// --- Socket ---
+let socket = null
+
+// --- Función para generar key única por chat ---
+const getChatKey = (user1, user2) => {
+  const sorted = [user1, user2].sort()
+  return `chat_${sorted[0]}_${sorted[1]}`
+}
+
+// --- Usuario seleccionado por defecto o último guardado ---
+const storedUser = localStorage.getItem('chat_selectedUser')
+const selectedUser = ref(storedUser || 'Mario')
+
+// --- Mensajes del chat actual ---
+const messages = ref([])
+
+// --- Cargar mensajes del chat seleccionado ---
+function loadMessages() {
+  if (!selectedUser.value) return
+  const key = getChatKey(store.userName, selectedUser.value)
+  messages.value = JSON.parse(localStorage.getItem(key) || '[]')
+  nextTick(scrollToBottom)
+
+  // Marcar mensajes como leídos
+  const index = unreadUsers.value.indexOf(selectedUser.value)
+  if (index !== -1) unreadUsers.value.splice(index, 1)
+}
+
+// --- Guardar mensajes ---
+function saveMessages(msgs = messages.value) {
+  if (!selectedUser.value) return
+  const key = getChatKey(store.userName, selectedUser.value)
+  localStorage.setItem(key, JSON.stringify(msgs))
+}
+
+// --- Enviar mensaje ---
 const enviarMensaje = async () => {
+  if (!selectedUser.value) return alert("Seleccioná un usuario para chatear")
   if (!newMessage.value.trim()) return
 
   const msg = {
+    id: `${store.userName}_${selectedUser.value}_${Date.now()}`, // id único
     autor: store.userName,
-    rol: store.rol,
+    destinatario: selectedUser.value,
     texto: newMessage.value,
+    rol: store.rol,
     hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
     fecha: new Date().toLocaleDateString()
   }
 
+  // Guardar localmente
   messages.value.push(msg)
-  localStorage.setItem('messagesChat', JSON.stringify(messages.value))
+  saveMessages()
 
-  if (socket.value && socket.value.connected) {
-    socket.value.emit('chat-message', msg)
-  } else {
-    console.warn("⚠️ Socket no conectado, el mensaje se enviará cuando se reconecte automáticamente")
-  }
+  // Emitir al socket
+  if (socket && socket.connected) socket.emit('chat-message', msg)
 
   newMessage.value = ''
-  await nextTick()
-  scrollToBottom()
+  await nextTick(scrollToBottom)
 }
 
-// scroll
+// --- Scroll ---
 function scrollToBottom() {
   if (chatContainer.value) chatContainer.value.scrollTop = chatContainer.value.scrollHeight
 }
 
-// eliminar mensajes o chat
-function confirmarEliminarMensaje(index) { modal.value = { show: true, message: '¿Eliminar este mensaje?', onConfirm: () => eliminarMensaje(index) } }
-function eliminarMensaje(index) { messages.value.splice(index, 1); localStorage.setItem('messagesChat', JSON.stringify(messages.value)); modal.value.show = false }
-function confirmarEliminarChat() { modal.value = { show: true, message: '¿Eliminar todo el chat?', onConfirm: () => eliminarChat() } }
-function eliminarChat() { messages.value = []; localStorage.removeItem('messagesChat'); modal.value.show = false }
-
-// helpers modal
+// --- Eliminar mensajes ---
+function confirmarEliminarMensaje(index) {
+  modal.value = { show: true, message: '¿Eliminar este mensaje?', onConfirm: () => eliminarMensaje(index) }
+}
+function eliminarMensaje(index) {
+  messages.value.splice(index, 1)
+  saveMessages()
+  modal.value.show = false
+}
+function confirmarEliminarChat() {
+  modal.value = { show: true, message: '¿Eliminar todo el chat?', onConfirm: eliminarChat }
+}
+function eliminarChat() {
+  messages.value = []
+  saveMessages()
+  modal.value.show = false
+}
 function aceptarModal() { if (modal.value.onConfirm) modal.value.onConfirm(); modal.value.show = false }
 function cancelarModal() { modal.value.show = false }
 
-// abrir/cerrar chat
-function abrirChat() { openChat.value = true; nextTick(() => scrollToBottom()); unreadCount.value = 0 }
+// --- Abrir/Cerrar chat ---
+function abrirChat() { openChat.value = true; unreadCount.value = 0; nextTick(scrollToBottom) }
 function cerrarChat() { openChat.value = false }
 
-// agrupar mensajes
-function agruparMensajesPorDiaYAutor(messages) {
-  const grupos = []
-  let ultimoAutor = null
-  let ultimaHora = null
-  let ultimaFecha = null
-
-  messages.forEach((msg) => {
-    if (ultimaFecha !== msg.fecha) {
-      grupos.push({ tipo: 'fecha', fecha: msg.fecha })
-      ultimaFecha = msg.fecha
-      ultimoAutor = null
-      ultimaHora = null
-    }
-
-    let mostrarAutor = true
-    if (ultimoAutor === msg.autor && ultimaHora) {
-      const [hora, minuto] = msg.hora.split(':')
-      const horaActual = new Date()
-      horaActual.setHours(hora, minuto, 0, 0)
-      const diff = (horaActual - ultimaHora) / 1000 / 60
-      if (diff < 15) mostrarAutor = false
-    }
-
-    grupos.push({ tipo: 'mensaje', ...msg, mostrarAutor })
-    ultimoAutor = msg.autor
-    const [h, m] = msg.hora.split(':')
-    ultimaHora = new Date()
-    ultimaHora.setHours(h, m, 0, 0)
-  })
-
-  return grupos
-}
-
-// socket.io
+// --- Socket.io ---
 onMounted(() => {
-  if (!socket.value) {
-    socket.value = io(VITE_SOCKET_URL, {
-      transports: ["websocket", "polling"],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 2000
-    })
+  // Inicializar socket
+  if (!socket) {
+    socket = io(VITE_SOCKET_URL, { transports: ["websocket", "polling"], reconnection: true })
   }
 
-  socket.value.on("connect", () => console.log("✅ Conectado al chat"))
-  socket.value.on("disconnect", () => console.log("⚠️ Desconectado del chat"))
-  socket.value.on("connect_error", (err) => console.warn("❌ Error de conexión:", err.message))
-
-  socket.value.on("chat-historial", (mensajes) => {
-    messages.value = mensajes
-    localStorage.setItem("messagesChat", JSON.stringify(messages.value))
-    nextTick().then(scrollToBottom)
+  socket.on('connect', () => {
+    console.log("✅ Conectado al chat como", store.userName)
+    socket.emit("register-user", store.userName)
   })
 
-  socket.value.on("chat-message", async (msg) => {
-    const msgId = `${msg.autor}_${msg.hora}_${msg.texto}`
-    if (messages.value.some(m => `${m.autor}_${m.hora}_${m.texto}` === msgId)) return
+  socket.on('disconnect', () => console.log("⚠️ Desconectado del chat"))
 
-    messages.value.push(msg)
-    localStorage.setItem("messagesChat", JSON.stringify(messages.value))
+  // Mensajes entrantes
+  socket.on('chat-message', async (msg) => {
+    const chatKey = getChatKey(msg.autor, msg.destinatario)
+    let stored = JSON.parse(localStorage.getItem(chatKey) || '[]')
 
-    if (!openChat.value && msg.autor !== store.userName) unreadCount.value += 1
+    // Guardar en localStorage si no existe
+    if (!stored.some(m => m.id === msg.id)) stored.push(msg)
+    localStorage.setItem(chatKey, JSON.stringify(stored))
 
-    if (Notification.permission === "granted" && msg.autor !== store.userName) {
-      new Notification(`Mensaje de ${msg.autor}`, { body: msg.texto })
+    // Mostrar en chat solo si el mensaje es de otro usuario
+    if (msg.autor !== store.userName &&
+      (msg.autor === selectedUser.value || msg.destinatario === selectedUser.value)) {
+      messages.value.push(msg)
+      await nextTick(scrollToBottom)
     }
 
-    if (openChat.value) await nextTick().then(scrollToBottom)
+    // Globitos y notificación solo para mensajes entrantes
+    if (msg.autor !== store.userName && msg.destinatario === store.userName) {
+      if (selectedUser.value !== msg.autor && !unreadUsers.value.includes(msg.autor)) unreadUsers.value.push(msg.autor)
+      unreadCount.value += 1
+
+      if (Notification.permission === "granted") {
+        new Notification(`Mensaje de ${msg.autor}`, { body: msg.texto })
+      }
+    }
   })
 
+  // Solicitar permisos de notificación
   if (Notification.permission !== "granted" && Notification.permission !== "denied") {
     Notification.requestPermission()
   }
 
-  if (messages.value.length > 0) nextTick().then(scrollToBottom)
+  // Cargar mensajes del usuario seleccionado al montar
+  loadMessages()
 })
 
-onUnmounted(() => {
-  // Desconectamos solo si queremos cerrar el socket al desmontar el componente
-  // socket.value?.disconnect()
+// --- Watchers ---
+watch(selectedUser, (newVal) => {
+  localStorage.setItem('chat_selectedUser', newVal)
+  loadMessages()
 })
 
-// watcher scroll
-watch(messages, async () => { if (openChat.value) await nextTick().then(scrollToBottom) })
+watch(messages, async () => { if (openChat.value) await nextTick(scrollToBottom) })
 </script>
 
 <template>
   <div class="fixed bottom-4 right-4 z-50">
     <div v-show="openChat" class="max-w-80 h-96 bg-white rounded-lg shadow-lg flex flex-col">
-      <!-- chat header -->
+      <!-- header -->
       <div class="bg-black text-white p-2 flex justify-between items-center rounded-tr-md rounded-tl-md">
-        <button @click="cerrarChat" class="hover:text-jonasred1">✖</button>
-        <button @click="confirmarEliminarChat" class="bg-jonasred1 hover:bg-jonasred2 text-white px-2 rounded">
-          <i class="fa-solid fa-trash-can"></i>
-        </button>
-      </div>
-
-      <!-- chat body -->
-      <div class="flex-1 overflow-y-auto p-2 text-black" ref="chatContainer">
-        <div v-for="(item, i) in agruparMensajesPorDiaYAutor(messages)" :key="i" class="mb-2">
-          <div v-if="item.tipo === 'fecha'" class="text-center text-xs text-gray-600 my-2">
-            --- {{ item.fecha }} ---
-          </div>
-          <template v-else>
-            <div v-if="item.mostrarAutor"
-              :class="['text-xs mb-1 flex', item.autor === store.userName ? 'justify-end text-jonasblue3' : 'justify-start text-black']">
-              <span>{{ item.autor }} ({{ item.rol }}) - {{ item.hora }}</span>
-            </div>
-            <!-- mensajes -->
-            <div :class="[
-              'relative p-2 pr-6 rounded text-sm max-w-[70%] break-words',
-              item.autor === store.userName
-                ? 'ml-auto bg-jonasblue1 bg-opacity-50'
-                : 'mr-auto bg-jonasblue3 bg-opacity-30 text-black'
-            ]">
-              <button v-if="item.autor === store.userName" @click="confirmarEliminarMensaje(i)"
-                class="absolute top-auto right-1 text-sm text-jonasred1 hover:text-jonasred2">
-                <i class="fa-solid fa-trash-can"></i>
-              </button>
-
-              <span class="whitespace-pre-wrap break-words">{{ item.texto }}</span>
-            </div>
-          </template>
+        <div class="flex items-center gap-2">
+          <select v-model="selectedUser" class="text-black rounded px-1 py-0.5 text-sm">
+            <option disabled value="">Seleccionar usuario</option>
+            <option v-for="user in usuariosDisponibles" :key="user" :value="user">
+              {{ user }} <span v-if="unreadUsers.includes(user)">🔴</span>
+            </option>
+          </select>
+        </div>
+        <div class="flex gap-2">
+          <button @click="confirmarEliminarChat" class="bg-jonasred1 hover:bg-jonasred2 text-white px-2 rounded">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+          <button @click="cerrarChat" class="hover:text-jonasred1">✖</button>
         </div>
       </div>
 
-      <!-- chat input -->
+      <!-- body -->
+      <div class="flex-1 overflow-y-auto p-2 text-black" ref="chatContainer">
+        <div v-for="(msg, i) in messages" :key="msg.id || i" class="mb-2">
+          <div
+            :class="['relative p-2 rounded text-sm max-w-[70%] break-words',
+              msg.autor === store.userName ? 'ml-auto bg-jonasblue1 bg-opacity-50' : 'mr-auto bg-jonasblue3 bg-opacity-30 text-black']">
+            <span class="block text-opacity-20" v-if="msg.autor !== store.userName">{{ msg.autor }} - {{ msg.hora
+            }}</span>
+            <span class="whitespace-pre-wrap break-words">{{ msg.texto }}</span>
+            <button v-if="msg.autor === store.userName" @click="confirmarEliminarMensaje(i)"
+              class="absolute top-auto right-1 text-sm text-jonasred1 hover:text-jonasred2">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- input -->
       <form @submit.prevent="enviarMensaje" class="flex p-2 gap-1 border-t">
-        <input v-model="newMessage" @keydown.enter.exact.prevent="enviarMensaje" @keydown.shift.enter.stop
-          class="flex-1 border rounded px-2 py-1 text-black" placeholder="Escribí..."></input>
+        <input v-model="newMessage" class="flex-1 border rounded px-2 py-1 text-black" placeholder="Escribí..."></input>
         <button class="bg-jonasblue3 text-white px-3 rounded">
           <i class="fa-regular fa-paper-plane"></i>
         </button>
@@ -206,11 +221,11 @@ watch(messages, async () => { if (openChat.value) await nextTick().then(scrollTo
       class="relative bg-jonasblue3 text-white rounded-full w-12 h-12 shadow-lg">
       <i class="fa-solid fa-message"></i>
       <span v-if="unreadCount > 0"
-        class="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
+        class="absolute -top-1 -left-1 bg-red-500 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
         {{ unreadCount > 9 ? '+9' : unreadCount }}
       </span>
     </button>
-  </div>
 
-  <ConfirmModal :show="modal.show" :message="modal.message" @confirm="aceptarModal" @cancel="cancelarModal" />
+    <ConfirmModal :show="modal.show" :message="modal.message" @confirm="aceptarModal" @cancel="cancelarModal" />
+  </div>
 </template>
