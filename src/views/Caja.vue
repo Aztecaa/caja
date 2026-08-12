@@ -2,7 +2,6 @@
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { io } from "socket.io-client";
 import { VITE_API_URL } from "../config.js";
-import Chat from "../components/Chat.vue"; // ✅ chat importado acá
 import TablaCaja from "../components/TablaCaja.vue";
 
 const mostrarTabla = ref(false);
@@ -22,12 +21,10 @@ const carritoConTotales = computed(() =>
   carrito.value.map((p) => ({
     ...p,
     total: (p.precio * p.cantidad).toFixed(2),
-  }))
+  })),
 );
 const totalCarrito = computed(() =>
-  carrito.value
-    .reduce((acc, p) => acc + p.precio * p.cantidad, 0)
-    .toFixed(2)
+  carrito.value.reduce((acc, p) => acc + p.precio * p.cantidad, 0).toFixed(2),
 );
 
 // Conexiones
@@ -77,9 +74,8 @@ function manejarMultiplicador(e) {
 }
 
 function handleKeydown(e) {
-  // Puede ser tanto la tecla "+" como el numpad "+"
   if (e.key === "+" || e.code === "NumpadAdd") {
-    e.preventDefault(); // evita que meta "+"
+    e.preventDefault();
     confirmarVenta();
   }
 }
@@ -98,7 +94,7 @@ function confirmarVenta() {
 
   const total = carrito.value.reduce(
     (acc, i) => acc + i.cantidad * i.precio,
-    0
+    0,
   );
 
   const ticket = {
@@ -112,6 +108,16 @@ function confirmarVenta() {
   localStorage.setItem("tickets", JSON.stringify(tickets.value));
 
   carrito.value = [];
+}
+
+function quitarDelCarrito(codigo) {
+  carrito.value = carrito.value.filter((p) => p.codigo !== codigo);
+}
+
+function reiniciarTicket() {
+  carrito.value = [];
+  multiplicador.value = 1;
+  codigoCaja.value = "";
 }
 
 // Eliminar ticket
@@ -129,13 +135,38 @@ function limpiarTickets() {
 </script>
 
 <template>
-  <div class="w-8/12 p-4 mx-auto">
-    <h2 class="text-xl font-bold mb-4">🛒 Caja - Ventas</h2>
-    <div class="flex items-center gap-2">
-      <input v-model="codigoCaja" @keyup.enter="manejarCodigoCaja" class="border p-2 rounded w-full text-black dark:text-white"
-        placeholder="Escanea código (PageDown = multiplicador)" />
-      <span class="w-10 border p-2 rounded">x{{ multiplicador }}</span>
-      <select v-model="metodoPago" class="border p-2 rounded text-black dark:text-white">
+  <div class="p-4 max-w-6xl mx-auto">
+    <!-- Header -->
+    <div
+      class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6"
+    >
+      <div>
+        <h2 class="text-2xl font-bold">🛒 Caja - Ventas</h2>
+        <p class="text-sm text-gray-400 mt-1">
+          Productos en el carrito: {{ carrito.length }}
+        </p>
+      </div>
+    </div>
+
+    <!-- Input código + multiplicador + método de pago -->
+    <div
+      class="flex flex-wrap items-center gap-3 bg-slate-800/80 p-3 rounded-xl border border-slate-600 mb-6"
+    >
+      <input
+        v-model="codigoCaja"
+        @keyup.enter="manejarCodigoCaja"
+        class="h-12 border border-slate-500 px-3 rounded-lg flex-1 min-w-[220px] text-black dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        placeholder="Escanea código (PageDown = multiplicador)"
+      />
+      <span
+        class="h-12 flex items-center justify-center px-4 bg-slate-900 border border-slate-600 rounded-lg text-sm font-medium text-blue-300 whitespace-nowrap"
+      >
+        x{{ multiplicador }}
+      </span>
+      <select
+        v-model="metodoPago"
+        class="h-12 bg-slate-900 border border-slate-600 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+      >
         <option value="transferencia">Transferencia</option>
         <option value="qr">QR</option>
         <option value="debitomc">Débito MC</option>
@@ -144,54 +175,104 @@ function limpiarTickets() {
       </select>
     </div>
 
-    <table class="w-full border-collapse border bg-slate-600 mt-4">
-      <thead>
-        <tr class="bg-slate-700 font-semibold">
-          <td colspan="4" class="p-2 text-right">Total: ${{ totalCarrito }}</td>
-        </tr>
-        <tr>
-          <th class="border p-2">Nombre</th>
-          <th class="border p-2">Cantidad</th>
-          <th class="border p-2">Precio unidad</th>
-          <th class="border p-2">Subtotal</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="p in carritoConTotales" :key="p.codigo">
-          <td class="border p-2">{{ p.nombre }}</td>
-          <td class="border p-2">{{ p.cantidad }}</td>
-          <td class="border p-2">${{ p.precio.toFixed(2) }}</td>
-          <td class="border p-2">${{ (p.precio * p.cantidad).toFixed(2) }}</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div class="mt-4 flex justify-end gap-2">
-      <button @click="confirmarVenta" class="px-4 py-2 bg-green-600 text-white rounded">
-        ✅ Confirmar Venta
-      </button>
+    <!-- Tabla carrito -->
+    <div class="overflow-x-auto rounded-lg border border-slate-600">
+      <table class="w-full bg-slate-700/50">
+        <thead class="bg-slate-800 text-left text-sm">
+          <tr>
+            <th class="p-3">Cantidad</th>
+            <th class="p-3">Producto</th>
+            <th class="p-3 text-right">Precio unidad</th>
+            <th class="p-3 text-right">Subtotal</th>
+            <th class="p-3 text-center">Quitar</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="p in carritoConTotales"
+            :key="p.codigo"
+            class="border-t border-slate-600 hover:bg-slate-700/70 transition"
+          >
+            <td class="p-3">{{ p.cantidad }}</td>
+            <td class="p-3 font-medium">{{ p.nombre }}</td>
+            <td class="p-3 text-right text-gray-300">
+              ${{ p.precio.toFixed(2) }}
+            </td>
+            <td class="p-3 text-right font-semibold">${{ p.total }}</td>
+            <td class="p-3 text-center">
+              <button
+                @click="quitarDelCarrito(p.codigo)"
+                class="px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded text-sm transition"
+                title="Quitar del carrito"
+              >
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </td>
+          </tr>
+          <tr v-if="carrito.length === 0">
+            <td colspan="5" class="p-8 text-center text-gray-400">
+              No hay productos en el carrito. Escaneá un código para empezar.
+            </td>
+          </tr>
+        </tbody>
+        <tfoot v-if="carrito.length">
+          <tr class="border-t border-slate-600 bg-slate-800/80">
+            <td colspan="4" class="p-3 text-right font-semibold text-gray-300">
+              Total
+            </td>
+            <td class="p-3 text-right text-lg font-bold text-blue-400">
+              ${{ totalCarrito }}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
 
-    <div class="mt-6 flex justify-end">
-      <button @click="mostrarTabla = true" class="px-4 py-2 bg-blue-600 text-white rounded-md">
-        📊 Ver Tickets
+    <!-- Acciones -->
+    <div class="mt-6 flex flex-wrap justify-end gap-3">
+      <button
+        @click="confirmarVenta"
+        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5"
+      >
+        <i class="fa-solid fa-check"></i>
+        Confirmar Venta
+      </button>
+      <button
+        @click="mostrarTabla = true"
+        class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5"
+      >
+        <i class="fa-solid fa-receipt"></i>
+        Ver Tickets
+      </button>
+      <button
+        @click="reiniciarTicket"
+        class="px-4 py-2 rounded-lg bg-slate-600 hover:bg-slate-500 text-white transition flex items-center gap-1.5"
+      >
+        <i class="fa-solid fa-rotate-left"></i>
+        Reiniciar
       </button>
     </div>
 
     <!-- MODAL CON TABLA -->
-    <div v-if="mostrarTabla" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div class="bg-slate-700 rounded-lg shadow-lg w-11/12 max-w-6xl h-[90vh] overflow-y-auto p-4 relative">
-        <!-- BOTÓN CERRAR -->
-        <button @click="mostrarTabla = false" class="absolute top-2 right-2 text-black hover:text-jonasred1">
+    <div
+      v-if="mostrarTabla"
+      class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+    >
+      <div
+        class="bg-slate-800 rounded-xl shadow-2xl w-full max-w-6xl h-[90vh] overflow-y-auto relative border border-slate-600 p-4"
+      >
+        <button
+          @click="mostrarTabla = false"
+          class="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition"
+        >
           ✖
         </button>
-
-        <!-- Incrusto tabla -->
-        <TablaCaja :tickets="tickets" :eliminarTicket="eliminarTicket" :limpiarTickets="limpiarTickets" />
+        <TablaCaja
+          :tickets="tickets"
+          :eliminarTicket="eliminarTicket"
+          :limpiarTickets="limpiarTickets"
+        />
       </div>
     </div>
-
-    <!-- ✅ Chat burbuja en Caja -->
-    <Chat />
   </div>
 </template>

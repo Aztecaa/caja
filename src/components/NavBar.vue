@@ -23,8 +23,7 @@ const cerrarSesion = () => {
 <template>
     <section class="sticky top-0 w-full bg-black text-white px-4 py-2 flex justify-between items-center">
         <ul class="flex gap-4">
-            <li><router-link class="hover:text-jonasblue1" to="/">Tabla</router-link></li>
-            <li><router-link class="hover:text-jonasblue1" to="/caja">Caja</router-link></li>
+            <li><router-link class="hover:text-jonasblue1" to="/">Caja</router-link></li>
             <li><router-link class="hover:text-jonasblue1" to="/stock">Stock</router-link></li>
         </ul>
 

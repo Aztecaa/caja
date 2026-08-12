@@ -4,13 +4,11 @@ import { useUserStore } from '../stores/user'
 import Login from '../views/Login.vue'
 import Caja from '../views/Caja.vue'
 import Stock from '../components/Stock.vue'
-import Tabla from '../views/Tabla.vue'
 
 const routes = [
-    { path: '/', name: 'Login', component: Login },
-    { path: '/tabla', name: 'Tabla', component: Tabla },
+    { path: '/', name: 'Caja', component: Caja },
+    { path: '/login', name: 'Login', component: Login },
     { path: '/stock', name: 'Stock', component: Stock },
-    { path: '/caja', name: 'Caja', component: Caja }
 ]
 
 const router = createRouter({
