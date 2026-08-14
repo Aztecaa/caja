@@ -6,7 +6,11 @@ import TablaCaja from "../components/TablaCaja.vue";
 
 const mostrarTabla = ref(false);
 
-const socket = io(VITE_API_URL.replace("/api", ""));
+const socket = io(VITE_API_URL.replace("/api", ""), {
+  transports: ["websocket"],          // evita el polling que está dando 400
+  reconnectionAttempts: 5,
+  reconnectionDelay: 1500,
+});
 
 // Estado
 const stockCaja = ref([]);
@@ -14,7 +18,9 @@ const carrito = ref([]);
 const tickets = ref(JSON.parse(localStorage.getItem("tickets") || "[]"));
 const codigoCaja = ref("");
 const multiplicador = ref(1);
-const metodoPago = ref("transferencia");
+const metodoPago = ref("efectivo");
+const mostrarModalConfirmacion = ref(false);
+const imprimiendo = ref(false);
 
 // Totales
 const carritoConTotales = computed(() =>
@@ -80,8 +86,13 @@ function handleKeydown(e) {
   }
 }
 
+function abrirModalConfirmacion() {
+  if (!carrito.value.length) return alert("No hay productos en el carrito");
+  mostrarModalConfirmacion.value = true;
+}
+
 // Confirmar venta
-function confirmarVenta() {
+function confirmarVenta(imprimir = false) {
   if (!carrito.value.length) return alert("No hay productos en el carrito");
 
   for (let item of carrito.value) {
@@ -108,6 +119,92 @@ function confirmarVenta() {
   localStorage.setItem("tickets", JSON.stringify(tickets.value));
 
   carrito.value = [];
+  mostrarModalConfirmacion.value = false;
+
+  if (imprimir) {
+    imprimirTicket(ticket);
+  }
+}
+
+function imprimirTicket(ticket) {
+  if (imprimiendo.value) return; // evita dobles clics
+
+  imprimiendo.value = true;
+  console.log("🖨️ Iniciando impresión del ticket:", ticket.id);
+
+  const iframe = document.createElement("iframe");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "none";
+  iframe.style.visibility = "hidden";
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentDocument || iframe.contentWindow.document;
+
+  const itemsHtml = ticket.items
+    .map(
+      (item) => `
+      <tr>
+        <td style="text-align:left">${item.cantidad} x ${item.nombre}</td>
+        <td style="text-align:right">$${(item.precio * item.cantidad).toFixed(2)}</td>
+      </tr>`
+    )
+    .join("");
+
+  doc.open();
+  doc.write(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <title>Ticket #${ticket.id}</title>
+        <style>
+          body { font-family: monospace; font-size: 13px; margin: 12px; width: 280px; }
+          h2 { text-align: center; margin: 0 0 8px 0; }
+          table { width: 100%; border-collapse: collapse; }
+          td { padding: 3px 0; }
+          .total { font-weight: bold; border-top: 1px dashed #000; margin-top: 10px; padding-top: 6px; }
+          .metodo { text-align: center; margin-top: 12px; }
+        </style>
+      </head>
+      <body>
+        <h2>TICKET DE VENTA</h2>
+        <p style="text-align:center">#${ticket.id}</p>
+        <table>${itemsHtml}</table>
+        <div class="total">TOTAL: $${Number(ticket.total).toFixed(2)}</div>
+        <div class="metodo">Método: ${ticket.metodoPago.toUpperCase()}</div>
+        <p style="text-align:center; margin-top:18px">¡Gracias por su compra!</p>
+      </body>
+    </html>
+  `);
+  doc.close();
+
+  // Esperamos a que el iframe cargue completamente
+  iframe.onload = () => {
+    console.log("✅ Iframe listo, abriendo diálogo de impresión...");
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();   // ← acá se abre el diálogo
+        console.log("📄 Diálogo de impresión abierto");
+      } catch (err) {
+        console.error("❌ Error al imprimir:", err);
+        alert("No se pudo abrir el diálogo de impresión");
+      } finally {
+        // Limpiamos después de un rato
+        setTimeout(() => {
+          if (document.body.contains(iframe)) {
+            document.body.removeChild(iframe);
+          }
+          imprimiendo.value = false;
+          console.log("🧹 Impresión finalizada");
+        }, 1500);
+      }
+    }, 300);
+  };
 }
 
 function quitarDelCarrito(codigo) {
@@ -137,9 +234,7 @@ function limpiarTickets() {
 <template>
   <div class="p-4 max-w-6xl mx-auto">
     <!-- Header -->
-    <div
-      class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6"
-    >
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
       <div>
         <h2 class="text-2xl font-bold">🛒 Caja - Ventas</h2>
         <p class="text-sm text-gray-400 mt-1">
@@ -149,24 +244,17 @@ function limpiarTickets() {
     </div>
 
     <!-- Input código + multiplicador + método de pago -->
-    <div
-      class="flex flex-wrap items-center gap-3 bg-slate-800/80 p-3 rounded-xl border border-slate-600 mb-6"
-    >
-      <input
-        v-model="codigoCaja"
-        @keyup.enter="manejarCodigoCaja"
-        class="h-12 border border-slate-500 px-3 rounded-lg flex-1 min-w-[220px] text-black dark:text-white bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-        placeholder="Escanea código (PageDown = multiplicador)"
-      />
+    <div class="flex flex-wrap items-center gap-3 bg-surface-900/80 p-3 rounded-xl border border-surface-700 mb-6">
+      <input v-model="codigoCaja" @keyup.enter="manejarCodigoCaja"
+        class="h-12 border border-slate-500 px-3 rounded-lg flex-1 min-w-[220px] text-black dark:text-white bg-white dark:bg-surface-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+        placeholder="Escanea código (PageDown = multiplicador)" />
       <span
-        class="h-12 flex items-center justify-center px-4 bg-slate-900 border border-slate-600 rounded-lg text-sm font-medium text-blue-300 whitespace-nowrap"
-      >
+        class="h-12 flex items-center justify-center px-4 bg-surface-950 border border-surface-700 rounded-lg text-sm font-medium text-blue-300 whitespace-nowrap">
         x{{ multiplicador }}
       </span>
-      <select
-        v-model="metodoPago"
-        class="h-12 bg-slate-900 border border-slate-600 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-      >
+      <select v-model="metodoPago"
+        class="h-12 bg-surface-950 border border-surface-700 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-brand-500">
+        <option value="efectivo">Efectivo</option>
         <option value="transferencia">Transferencia</option>
         <option value="qr">QR</option>
         <option value="debitomc">Débito MC</option>
@@ -176,9 +264,9 @@ function limpiarTickets() {
     </div>
 
     <!-- Tabla carrito -->
-    <div class="overflow-x-auto rounded-lg border border-slate-600">
-      <table class="w-full bg-slate-700/50">
-        <thead class="bg-slate-800 text-left text-sm">
+    <div class="overflow-x-auto rounded-lg border border-surface-700">
+      <table class="w-full bg-surface-800/50">
+        <thead class="bg-surface-900 text-left text-sm">
           <tr>
             <th class="p-3">Cantidad</th>
             <th class="p-3">Producto</th>
@@ -188,11 +276,8 @@ function limpiarTickets() {
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="p in carritoConTotales"
-            :key="p.codigo"
-            class="border-t border-slate-600 hover:bg-slate-700/70 transition"
-          >
+          <tr v-for="p in carritoConTotales" :key="p.codigo"
+            class="border-t border-surface-700 hover:bg-surface-800/70 transition">
             <td class="p-3">{{ p.cantidad }}</td>
             <td class="p-3 font-medium">{{ p.nombre }}</td>
             <td class="p-3 text-right text-gray-300">
@@ -200,11 +285,9 @@ function limpiarTickets() {
             </td>
             <td class="p-3 text-right font-semibold">${{ p.total }}</td>
             <td class="p-3 text-center">
-              <button
-                @click="quitarDelCarrito(p.codigo)"
-                class="px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded text-sm transition"
-                title="Quitar del carrito"
-              >
+              <button @click="quitarDelCarrito(p.codigo)"
+                class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded text-sm transition"
+                title="Quitar del carrito">
                 <i class="fa-solid fa-trash-can"></i>
               </button>
             </td>
@@ -216,7 +299,7 @@ function limpiarTickets() {
           </tr>
         </tbody>
         <tfoot v-if="carrito.length">
-          <tr class="border-t border-slate-600 bg-slate-800/80">
+          <tr class="border-t border-surface-700 bg-surface-900/80">
             <td colspan="4" class="p-3 text-right font-semibold text-gray-300">
               Total
             </td>
@@ -230,48 +313,73 @@ function limpiarTickets() {
 
     <!-- Acciones -->
     <div class="mt-6 flex flex-wrap justify-end gap-3">
-      <button
-        @click="confirmarVenta"
-        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5"
-      >
+      <button @click="abrirModalConfirmacion"
+        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5">
         <i class="fa-solid fa-check"></i>
         Confirmar Venta
       </button>
-      <button
-        @click="mostrarTabla = true"
-        class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5"
-      >
+      <button @click="mostrarTabla = true"
+        class="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white transition flex items-center gap-1.5">
         <i class="fa-solid fa-receipt"></i>
         Ver Tickets
       </button>
-      <button
-        @click="reiniciarTicket"
-        class="px-4 py-2 rounded-lg bg-slate-600 hover:bg-slate-500 text-white transition flex items-center gap-1.5"
-      >
+      <button @click="reiniciarTicket"
+        class="px-4 py-2 rounded-lg bg-surface-700 hover:bg-surface-600 text-white transition flex items-center gap-1.5">
         <i class="fa-solid fa-rotate-left"></i>
         Reiniciar
       </button>
     </div>
 
-    <!-- MODAL CON TABLA -->
-    <div
-      v-if="mostrarTabla"
-      class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
-    >
-      <div
-        class="bg-slate-800 rounded-xl shadow-2xl w-full max-w-6xl h-[90vh] overflow-y-auto relative border border-slate-600 p-4"
-      >
-        <button
-          @click="mostrarTabla = false"
-          class="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition"
-        >
+    <div v-if="mostrarModalConfirmacion" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div class="bg-surface-900 rounded-xl shadow-2xl w-full max-w-md p-6 relative border border-surface-700">
+        <button @click="mostrarModalConfirmacion = false"
+          class="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-lg bg-surface-800 hover:bg-slate-600 text-white transition">
           ✖
         </button>
-        <TablaCaja
-          :tickets="tickets"
-          :eliminarTicket="eliminarTicket"
-          :limpiarTickets="limpiarTickets"
-        />
+
+        <h3 class="text-xl font-bold mb-4">Confirmar Venta</h3>
+
+        <p class="text-3xl font-bold text-blue-400 mb-6 text-center">
+          ${{ totalCarrito }}
+        </p>
+
+        <div class="mb-6">
+          <label class="block text-sm text-gray-400 mb-2">Método de pago</label>
+          <select v-model="metodoPago"
+            class="w-full h-12 bg-surface-950 border border-surface-700 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <option value="efectivo">Efectivo</option>
+            <option value="transferencia">Transferencia</option>
+            <option value="qr">QR</option>
+            <option value="debitomc">Débito MC</option>
+            <option value="debitovs">Débito VS</option>
+            <option value="ctacte">Cuenta Corriente</option>
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-3">
+          <button @click="confirmarVenta(true)" :disabled="imprimiendo"
+            class="w-full px-4 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+            <i class="fa-solid fa-print"></i>
+            {{ imprimiendo ? 'Imprimiendo...' : 'Confirmar e Imprimir' }}
+          </button> 
+          <button @click="confirmarVenta(false)"
+            class="w-full px-4 py-3 rounded-lg bg-surface-700 hover:bg-surface-600 text-white transition">
+            Solo Confirmar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL CON TABLA -->
+    <div v-if="mostrarTabla" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div
+        class="bg-surface-900 rounded-xl shadow-2xl w-full max-w-6xl h-[90vh] overflow-y-auto relative border border-surface-700 p-4">
+        <button @click="mostrarTabla = false"
+          class="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-lg bg-surface-800 hover:bg-slate-600 text-white transition">
+          ✖
+        </button>
+        <TablaCaja :tickets="tickets" :eliminarTicket="eliminarTicket" :limpiarTickets="limpiarTickets"
+          :imprimirTicket="imprimirTicket" />
       </div>
     </div>
   </div>
