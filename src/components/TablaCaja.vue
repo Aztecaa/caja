@@ -13,39 +13,14 @@ const ticketSeleccionado = ref(null);
 const efectivos = computed(() =>
   props.tickets.filter(t => t.metodoPago === "efectivo")
 );
-// Clasificar tickets por método de pago (tickets completos)
-const transferencias = computed(() =>
-  props.tickets.filter((t) => t.metodoPago === "transferencia"),
-);
 const qrs = computed(() => props.tickets.filter((t) => t.metodoPago === "qr"));
-const debitosMC = computed(() =>
-  props.tickets.filter((t) => t.metodoPago === "debitomc"),
-);
-const debitosVS = computed(() =>
-  props.tickets.filter((t) => t.metodoPago === "debitovs"),
-);
-const ctactes = computed(() =>
-  props.tickets.filter((t) => t.metodoPago === "ctacte"),
-);
 
 // Totales
 const sumaEfectivo = computed(() =>
   efectivos.value.reduce((acc, t) => acc + t.total, 0).toFixed(2)
 );
-const sumaTransf = computed(() =>
-  transferencias.value.reduce((acc, t) => acc + t.total, 0).toFixed(2),
-);
 const sumaQR = computed(() =>
   qrs.value.reduce((acc, t) => acc + t.total, 0).toFixed(2),
-);
-const sumaDebMc = computed(() =>
-  debitosMC.value.reduce((acc, t) => acc + t.total, 0).toFixed(2),
-);
-const sumaDebVS = computed(() =>
-  debitosVS.value.reduce((acc, t) => acc + t.total, 0).toFixed(2),
-);
-const sumaCtactes = computed(() =>
-  ctactes.value.reduce((acc, t) => acc + t.total, 0).toFixed(2),
 );
 
 // Modal detalle
@@ -63,17 +38,13 @@ function cerrarDetalle() {
     <div class="w-10/12 max-h-screen overflow-y-auto rounded-lg border border-surface-700">
       <table class="w-full table-fixed bg-surface-800/50 border-collapse">
         <thead>
-          <tr class="grid grid-cols-6 text-sm bg-surface-900 text-left">
+          <tr class="grid grid-cols-2 text-sm bg-surface-900 text-left">
             <th class="p-3">Efectivo</th>
-            <th class="p-3">Transf</th>
             <th class="p-3">QR</th>
-            <th class="p-3">Débito MC</th>
-            <th class="p-3">Débito VS</th>
-            <th class="p-3">Cuenta Cte</th>
           </tr>
         </thead>
         <tbody>
-          <tr class="grid grid-cols-6 text-2xl border-t border-surface-700">
+          <tr class="grid grid-cols-2 text-2xl border-t border-surface-700">
             <!-- EFECTIVO -->
             <td
               class="p-3 break-words max-h-[calc(100vh-200px)] overflow-y-auto border-r border-surface-700 last:border-r-0">
@@ -87,20 +58,6 @@ function cerrarDetalle() {
                 </button>
               </div>
             </td>
-            <!-- TRANSF -->
-            <td
-              class="p-3 break-words max-h-[calc(100vh-200px)] overflow-y-auto border-r border-surface-700 last:border-r-0 bg-tablecolor2">
-              <div v-for="t in transferencias" :key="t.id" class="flex justify-between items-center gap-2 min-w-0">
-                <button class="text-left flex-1 hover:underline hover:text-blue-400 transition"
-                  @click="abrirDetalle(t)">
-                  ${{ t.total.toFixed(2) }}
-                </button>
-                <button class="shrink-0 text-red-600 hover:text-red-400 transition" @click="props.eliminarTicket(t.id)">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            </td>
-
             <!-- QR -->
             <td
               class="p-3 break-words max-h-[calc(100vh-200px)] overflow-y-auto border-r border-surface-700 last:border-r-0">
@@ -115,47 +72,6 @@ function cerrarDetalle() {
               </div>
             </td>
 
-            <!-- DÉBITO MC -->
-            <td
-              class="p-3 break-words max-h-[calc(100vh-200px)] overflow-y-auto border-r border-surface-700 last:border-r-0 bg-tablecolor2">
-              <div v-for="t in debitosMC" :key="t.id" class="flex justify-between items-center gap-2 min-w-0">
-                <button class="text-left flex-1 hover:underline hover:text-blue-400 transition"
-                  @click="abrirDetalle(t)">
-                  ${{ t.total.toFixed(2) }}
-                </button>
-                <button class="shrink-0 text-red-600 hover:text-red-400 transition" @click="props.eliminarTicket(t.id)">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            </td>
-
-            <!-- DÉBITO VS -->
-            <td
-              class="p-3 break-words max-h-[calc(100vh-200px)] overflow-y-auto border-r border-surface-700 last:border-r-0">
-              <div class="shrink-0 text-red-600 hover:text-red-400 transition" v-for="t in debitosVS" :key="t.id">
-                <button class="text-left flex-1 hover:underline hover:text-blue-400 transition"
-                  @click="abrirDetalle(t)">
-                  ${{ t.total.toFixed(2) }}
-                </button>
-                <button class="shrink-0 text-red-600 hover:text-red-400 transition" @click="props.eliminarTicket(t.id)">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            </td>
-
-            <!-- CTA CTE -->
-            <td
-              class="p-3 break-words max-h-[calc(100vh-200px)] overflow-y-auto border-r border-surface-700 last:border-r-0 bg-tablecolor2">
-              <div v-for="t in ctactes" :key="t.id" class="flex justify-between items-center gap-2 min-w-0">
-                <button class="text-left flex-1 hover:underline hover:text-blue-400 transition"
-                  @click="abrirDetalle(t)">
-                  ${{ t.total.toFixed(2) }}
-                </button>
-                <button @click="props.eliminarTicket(t.id)">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            </td>
           </tr>
         </tbody>
       </table>
@@ -227,27 +143,7 @@ function cerrarDetalle() {
           </tr>
           <tr>
             <td class="p-3 border-t border-surface-700 text-gray-300">
-              Transf: ${{ sumaTransf }}
-            </td>
-          </tr>
-          <tr>
-            <td class="p-3 border-t border-surface-700 text-gray-300">
               QR: ${{ sumaQR }}
-            </td>
-          </tr>
-          <tr>
-            <td class="p-3 border-t border-surface-700 text-gray-300">
-              Deb MC: ${{ sumaDebMc }}
-            </td>
-          </tr>
-          <tr>
-            <td class="p-3 border-t border-surface-700 text-gray-300">
-              Deb VS: ${{ sumaDebVS }}
-            </td>
-          </tr>
-          <tr>
-            <td class="p-3 border-t border-surface-700 text-gray-300">
-              Cta cte: ${{ sumaCtactes }}
             </td>
           </tr>
         </tbody>

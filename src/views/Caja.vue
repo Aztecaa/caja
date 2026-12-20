@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { io } from "socket.io-client";
 import { VITE_API_URL } from "../config.js";
 import TablaCaja from "../components/TablaCaja.vue";
@@ -7,7 +7,7 @@ import TablaCaja from "../components/TablaCaja.vue";
 const mostrarTabla = ref(false);
 
 const socket = io(VITE_API_URL.replace("/api", ""), {
-  transports: ["websocket"],          // evita el polling que está dando 400
+  transports: ["websocket"],
   reconnectionAttempts: 5,
   reconnectionDelay: 1500,
 });
@@ -21,6 +21,12 @@ const multiplicador = ref(1);
 const metodoPago = ref("efectivo");
 const mostrarModalConfirmacion = ref(false);
 const imprimiendo = ref(false);
+
+// Foco y eliminación con confirmación
+const inputCodigo = ref(null);
+const botonConfirmar = ref(null);
+const codigoPorEliminar = ref(null);
+let timerEliminar = null;
 
 // Totales
 const carritoConTotales = computed(() =>
@@ -38,15 +44,89 @@ onMounted(() => {
   const stored = JSON.parse(localStorage.getItem("tickets"));
   if (stored) tickets.value = stored;
   socket.on("stockActualizado", (data) => (stockCaja.value = data));
-  window.addEventListener("keydown", manejarMultiplicador, handleKeydown);
+  window.addEventListener("keydown", manejarTeclado);
+  window.addEventListener("click", devolverFoco);
+  window.addEventListener("focus", enfocarInput);
+  enfocarInput();
 });
 onUnmounted(() => {
   socket.off("stockActualizado");
-  window.removeEventListener("keydown", manejarMultiplicador, handleKeydown);
+  window.removeEventListener("keydown", manejarTeclado);
+  window.removeEventListener("click", devolverFoco);
+  window.removeEventListener("focus", enfocarInput);
+  clearTimeout(timerEliminar);
 });
+
+// Foco permanente en el input del scanner
+const hayModalAbierto = computed(
+  () => mostrarModalConfirmacion.value || mostrarTabla.value,
+);
+
+function esCampoEditable(el) {
+  return !!el && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
+}
+
+function enfocarInput() {
+  if (hayModalAbierto.value) return;
+  nextTick(() => inputCodigo.value?.focus());
+}
+
+// Un click fuera de un campo devuelve el foco al scanner
+function devolverFoco(e) {
+  if (!esCampoEditable(e.target)) enfocarInput();
+}
+
+watch(mostrarModalConfirmacion, (abierto) => {
+  if (abierto) nextTick(() => botonConfirmar.value?.focus());
+  else enfocarInput();
+});
+watch(mostrarTabla, (abierto) => {
+  if (!abierto) enfocarInput();
+});
+
+// Enter vacío = botón "Confirmar Venta". Enter con código = agrega al carrito.
+function manejarEnter() {
+  if (codigoCaja.value.trim()) return manejarCodigoCaja();
+  if (carrito.value.length) abrirModalConfirmacion();
+}
+
+function manejarTeclado(e) {
+  if (mostrarModalConfirmacion.value) {
+    if (e.key === "Escape") mostrarModalConfirmacion.value = false;
+    return;
+  }
+  if (mostrarTabla.value) return;
+
+  manejarMultiplicador(e);
+
+  if (e.key === "Escape" && codigoPorEliminar.value !== null) {
+    return cancelarEliminar();
+  }
+
+  const el = document.activeElement;
+  if (esCampoEditable(el) && el !== inputCodigo.value) return;
+
+  if (e.key === "Enter") {
+    if (e.repeat) return;
+    if (el && el.tagName === "BUTTON") return; // el botón enfocado hace lo suyo
+    e.preventDefault();
+    manejarEnter();
+    return;
+  }
+
+  // Si el foco se perdió, el primer caracter del scanner lo recupera
+  if (
+    el !== inputCodigo.value &&
+    e.key.length === 1 &&
+    !e.ctrlKey && !e.metaKey && !e.altKey
+  ) {
+    inputCodigo.value?.focus();
+  }
+}
 
 // Escaneo / venta
 function venderEnCaja(codigo) {
+  codigoCaja.value = "";
   const productoStock = stockCaja.value.find((p) => p.codigo === codigo);
   if (!productoStock) return alert("⚠️ No hay stock de este producto");
   if (productoStock.cantidadUnidadesSueltas < multiplicador.value)
@@ -63,7 +143,6 @@ function venderEnCaja(codigo) {
     });
 
   multiplicador.value = 1;
-  codigoCaja.value = "";
 }
 function manejarCodigoCaja() {
   if (codigoCaja.value.trim()) venderEnCaja(codigoCaja.value.trim());
@@ -76,13 +155,6 @@ function manejarMultiplicador(e) {
       multiplicador.value = numero;
       codigoCaja.value = "";
     }
-  }
-}
-
-function handleKeydown(e) {
-  if (e.key === "+" || e.code === "NumpadAdd") {
-    e.preventDefault();
-    confirmarVenta();
   }
 }
 
@@ -119,6 +191,7 @@ function confirmarVenta(imprimir = false) {
   localStorage.setItem("tickets", JSON.stringify(tickets.value));
 
   carrito.value = [];
+  limpiarEliminar();
   mostrarModalConfirmacion.value = false;
 
   if (imprimir) {
@@ -127,8 +200,7 @@ function confirmarVenta(imprimir = false) {
 }
 
 function imprimirTicket(ticket) {
-  if (imprimiendo.value) return; // evita dobles clics
-
+  if (imprimiendo.value) return;
   imprimiendo.value = true;
   console.log("🖨️ Iniciando impresión del ticket:", ticket.id);
 
@@ -181,25 +253,24 @@ function imprimirTicket(ticket) {
   `);
   doc.close();
 
-  // Esperamos a que el iframe cargue completamente
   iframe.onload = () => {
     console.log("✅ Iframe listo, abriendo diálogo de impresión...");
 
     setTimeout(() => {
       try {
         iframe.contentWindow.focus();
-        iframe.contentWindow.print();   // ← acá se abre el diálogo
+        iframe.contentWindow.print();
         console.log("📄 Diálogo de impresión abierto");
       } catch (err) {
         console.error("❌ Error al imprimir:", err);
         alert("No se pudo abrir el diálogo de impresión");
       } finally {
-        // Limpiamos después de un rato
         setTimeout(() => {
           if (document.body.contains(iframe)) {
             document.body.removeChild(iframe);
           }
           imprimiendo.value = false;
+          enfocarInput();
           console.log("🧹 Impresión finalizada");
         }, 1500);
       }
@@ -211,13 +282,33 @@ function quitarDelCarrito(codigo) {
   carrito.value = carrito.value.filter((p) => p.codigo !== codigo);
 }
 
+// Eliminar con confirmación: 3 segundos para decidir, si no, se cancela
+function limpiarEliminar() {
+  clearTimeout(timerEliminar);
+  codigoPorEliminar.value = null;
+}
+function pedirEliminar(codigo) {
+  clearTimeout(timerEliminar);
+  codigoPorEliminar.value = codigo;
+  timerEliminar = setTimeout(cancelarEliminar, 3000);
+}
+function cancelarEliminar() {
+  limpiarEliminar();
+  enfocarInput();
+}
+function confirmarEliminar(codigo) {
+  limpiarEliminar();
+  quitarDelCarrito(codigo);
+  enfocarInput();
+}
+
 function reiniciarTicket() {
+  limpiarEliminar();
   carrito.value = [];
   multiplicador.value = 1;
   codigoCaja.value = "";
 }
 
-// Eliminar ticket
 function eliminarTicket(id) {
   tickets.value = tickets.value.filter((t) => t.id !== id);
   localStorage.setItem("tickets", JSON.stringify(tickets.value));
@@ -245,21 +336,17 @@ function limpiarTickets() {
 
     <!-- Input código + multiplicador + método de pago -->
     <div class="flex flex-wrap items-center gap-3 bg-surface-900/80 p-3 rounded-xl border border-surface-700 mb-6">
-      <input v-model="codigoCaja" @keyup.enter="manejarCodigoCaja"
+      <input ref="inputCodigo" v-model="codigoCaja" autofocus autocomplete="off"
         class="h-12 border border-slate-500 px-3 rounded-lg flex-1 min-w-[220px] text-black dark:text-white bg-white dark:bg-surface-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-        placeholder="Escanea código (PageDown = multiplicador)" />
+        placeholder="Escaneá código (Enter vacío = confirmar venta, PageDown = multiplicador)" />
       <span
         class="h-12 flex items-center justify-center px-4 bg-surface-950 border border-surface-700 rounded-lg text-sm font-medium text-blue-300 whitespace-nowrap">
         x{{ multiplicador }}
       </span>
-      <select v-model="metodoPago"
+      <select v-model="metodoPago" @change="enfocarInput"
         class="h-12 bg-surface-950 border border-surface-700 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-brand-500">
         <option value="efectivo">Efectivo</option>
-        <option value="transferencia">Transferencia</option>
         <option value="qr">QR</option>
-        <option value="debitomc">Débito MC</option>
-        <option value="debitovs">Débito VS</option>
-        <option value="ctacte">Cuenta Corriente</option>
       </select>
     </div>
 
@@ -285,9 +372,25 @@ function limpiarTickets() {
             </td>
             <td class="p-3 text-right font-semibold">${{ p.total }}</td>
             <td class="p-3 text-center">
-              <button @click="quitarDelCarrito(p.codigo)"
+              <div v-if="codigoPorEliminar === p.codigo" class="inline-flex flex-col items-stretch gap-1" role="alert">
+                <div class="flex items-center justify-center gap-2">
+                  <span class="text-sm text-rose-300 whitespace-nowrap">¿Eliminar?</span>
+                  <button @click="confirmarEliminar(p.codigo)"
+                    class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded text-sm transition">
+                    Sí
+                  </button>
+                  <button @click="cancelarEliminar"
+                    class="px-2.5 py-1.5 bg-surface-700 hover:bg-surface-600 text-white rounded text-sm transition">
+                    No
+                  </button>
+                </div>
+                <div class="h-1 w-full bg-surface-700 rounded overflow-hidden">
+                  <div class="barra-3s h-full bg-rose-500"></div>
+                </div>
+              </div>
+              <button v-else @click="pedirEliminar(p.codigo)"
                 class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded text-sm transition"
-                title="Quitar del carrito">
+                title="Quitar del carrito" aria-label="Quitar del carrito">
                 <i class="fa-solid fa-trash-can"></i>
               </button>
             </td>
@@ -348,16 +451,12 @@ function limpiarTickets() {
           <select v-model="metodoPago"
             class="w-full h-12 bg-surface-950 border border-surface-700 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-brand-500">
             <option value="efectivo">Efectivo</option>
-            <option value="transferencia">Transferencia</option>
             <option value="qr">QR</option>
-            <option value="debitomc">Débito MC</option>
-            <option value="debitovs">Débito VS</option>
-            <option value="ctacte">Cuenta Corriente</option>
           </select>
         </div>
 
         <div class="flex flex-col gap-3">
-          <button @click="confirmarVenta(true)" :disabled="imprimiendo"
+          <button ref="botonConfirmar" @click="confirmarVenta(true)" :disabled="imprimiendo"
             class="w-full px-4 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
             <i class="fa-solid fa-print"></i>
             {{ imprimiendo ? 'Imprimiendo...' : 'Confirmar e Imprimir' }}
@@ -384,3 +483,13 @@ function limpiarTickets() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.barra-3s {
+  animation: cuenta-regresiva 3s linear forwards;
+}
+@keyframes cuenta-regresiva {
+  from { width: 100%; }
+  to { width: 0; }
+}
+</style>

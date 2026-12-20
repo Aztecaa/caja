@@ -36,3 +36,9 @@ const cerrarSesion = () => {
         </div>
     </section>
 </template>
+
+<style>
+.logo {
+    fill: #fff;
+}
+</style>
