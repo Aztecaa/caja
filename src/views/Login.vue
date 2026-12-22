@@ -30,12 +30,12 @@ const iniciarSesion = async () => {
 
         if (!res.ok) {
             const errData = await res.json()
-            throw new Error(errData.message || 'Error desconocido')
+            throw new Error(errData.error || errData.message || 'Error desconocido')
         }
 
         const data = await res.json()
-        store.setUser(userName.value, data.rol)
-        router.push('/')
+        store.setUser(data.userName || userName.value, data.rol, data.token)
+        router.push(data.rol === 'faltantes' ? '/faltantes' : '/')
     } catch (err) {
         error.value = err.message
         console.log(err)

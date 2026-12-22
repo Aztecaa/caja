@@ -1,33 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useUserStore } from '../stores/user'
-
 import Login from '../views/Login.vue'
 import Caja from '../views/Caja.vue'
 import Stock from '../components/Stock.vue'
-
+import Faltantes from '../views/Faltantes.vue'
 const routes = [
-    { path: '/', name: 'Caja', component: Caja },
-    { path: '/login', name: 'Login', component: Login },
-    { path: '/stock', name: 'Stock', component: Stock },
+  { path: '/', name: 'Caja', component: Caja, meta: { roles: ['supervisor','employee'] } },
+  { path: '/login', name: 'Login', component: Login },
+  { path: '/stock', name: 'Stock', component: Stock, meta: { roles: ['supervisor'] } },
+  { path: '/faltantes', name: 'Faltantes', component: Faltantes, meta: { roles: ['supervisor','faltantes'] } },
 ]
-
-const router = createRouter({
-    history: createWebHistory(),
-    routes
+const router = createRouter({ history:createWebHistory(), routes })
+router.beforeEach(to => {
+  const token = localStorage.getItem('token'), rol = localStorage.getItem('rol')
+  if (to.name !== 'Login' && !token) return { name:'Login' }
+  if (to.name === 'Login' && token) return { name: rol === 'faltantes' ? 'Faltantes' : 'Caja' }
+  if (to.meta.roles && !to.meta.roles.includes(rol)) return { name: rol === 'faltantes' ? 'Faltantes' : 'Caja' }
 })
-
-// Middleware global para proteger solo el login
-router.beforeEach((to, from, next) => {
-    const isAuthenticated = localStorage.getItem('rol')
-
-    if (to.name !== 'Login' && !isAuthenticated) {
-        next({ name: 'Login' }) // si no está autenticado, va al login
-    } else if (to.name === 'Login' && isAuthenticated) {
-        // si ya está logueado, redirige a Tabla o Caja según prefieras
-        next({ name: 'Tabla' })
-    } else {
-        next()
-    }
-})
-
 export default router

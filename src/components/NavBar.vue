@@ -16,15 +16,16 @@ onMounted(() => {
 
 const cerrarSesion = () => {
     store.clearUser()
-    router.push('/')
+    router.push('/login')
 }
 </script>
 
 <template>
     <section class="sticky top-0 w-full bg-black text-white px-4 py-2 flex justify-between items-center">
         <ul class="flex gap-4">
-            <li><router-link class="hover:text-jonasblue1" to="/">Caja</router-link></li>
-            <li><router-link class="hover:text-jonasblue1" to="/stock">Stock</router-link></li>
+            <li v-if="store.rol !== 'faltantes'"><router-link class="hover:text-jonasblue1" to="/">Caja</router-link></li>
+            <li v-if="store.rol === 'faltantes' || store.isSupervisor"><router-link class="hover:text-jonasblue1" to="/faltantes">Faltantes</router-link></li>
+            <li v-if="store.isSupervisor"><router-link class="hover:text-jonasblue1" to="/stock">Stock</router-link></li>
         </ul>
 
         <div class="flex items-center gap-4">
@@ -36,9 +37,3 @@ const cerrarSesion = () => {
         </div>
     </section>
 </template>
-
-<style>
-.logo {
-    fill: #fff;
-}
-</style>

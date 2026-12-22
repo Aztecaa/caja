@@ -1,9 +1,16 @@
 <script setup>
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { io } from "socket.io-client";
+import { useRouter } from "vue-router";
+import { useUserStore } from "../stores/user";
 import { VITE_API_URL } from "../config.js";
 
-const socket = io(VITE_API_URL.replace("/api", ""));
+const router = useRouter();
+const userStore = useUserStore();
+
+const socket = io(VITE_API_URL.replace("/api", ""), {
+  auth: { token: localStorage.getItem("token") },
+});
 
 const stockSupervisor = ref([]);
 const modalAbierto = ref(false);
@@ -399,14 +406,38 @@ function colorMargen(margen) {
 }
 
 // ========== EXPORTAR ==========
-function exportarJSON() {
+// Las descargas llevan el token, por eso se piden con fetch y no con window.open
+async function descargar(ruta, nombre) {
   const base = VITE_API_URL.replace(/\/api\/?$/, "");
-  window.open(`${base}/api/stock/export/json`, "_blank");
+  try {
+    const res = await fetch(`${base}${ruta}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    });
+    if (!res.ok) {
+      mensajeIO.value = res.status === 403 ? "❌ Sin permisos" : "❌ No se pudo descargar";
+      setTimeout(() => (mensajeIO.value = ""), 4000);
+      return;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nombre;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    mensajeIO.value = "❌ No se pudo descargar";
+    setTimeout(() => (mensajeIO.value = ""), 4000);
+  }
+}
+
+const hoy = () => new Date().toISOString().slice(0, 10);
+
+function exportarJSON() {
+  descargar("/api/stock/export/json", `stock-${hoy()}.json`);
 }
 
 function exportarExcel() {
-  const base = VITE_API_URL.replace(/\/api\/?$/, "");
-  window.open(`${base}/api/stock/export/excel`, "_blank");
+  descargar("/api/stock/export/excel", `stock-${hoy()}.xlsx`);
 }
 
 // ========== IMPORTAR ==========
@@ -438,7 +469,16 @@ async function onArchivoImportado(e) {
   e.target.value = "";
 }
 
+onUnmounted(() => socket.disconnect());
+
 onMounted(() => {
+  socket.on("connect_error", (err) => {
+    if (err.message === "No autenticado") {
+      userStore.clearUser();
+      router.push("/login");
+    }
+  });
+
   const config = localStorage.getItem("configRentabilidad");
   if (config) {
     try {

@@ -1,13 +1,19 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { io } from "socket.io-client";
+import { useRouter } from "vue-router";
+import { useUserStore } from "../stores/user.js";
 import { VITE_API_URL } from "../config.js";
 import TablaCaja from "../components/TablaCaja.vue";
 
 const mostrarTabla = ref(false);
 
+const router = useRouter();
+const userStore = useUserStore();
+
 const socket = io(VITE_API_URL.replace("/api", ""), {
   transports: ["websocket"],
+  auth: { token: localStorage.getItem("token") },
   reconnectionAttempts: 5,
   reconnectionDelay: 1500,
 });
@@ -44,6 +50,18 @@ onMounted(() => {
   const stored = JSON.parse(localStorage.getItem("tickets"));
   if (stored) tickets.value = stored;
   socket.on("stockActualizado", (data) => (stockCaja.value = data));
+  // Si la conexión se cayó (por ejemplo Render dormido), reenvía las ventas pendientes
+  socket.on("connect", () => {
+    tickets.value
+      .filter((t) => t.ticketId && t.sincronizado === false)
+      .forEach(enviarVenta);
+  });
+  socket.on("connect_error", (err) => {
+    if (err.message === "No autenticado") {
+      userStore.clearUser();
+      router.push("/login");
+    }
+  });
   window.addEventListener("keydown", manejarTeclado);
   window.addEventListener("click", devolverFoco);
   window.addEventListener("focus", enfocarInput);
@@ -51,6 +69,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
   socket.off("stockActualizado");
+  socket.disconnect();
   window.removeEventListener("keydown", manejarTeclado);
   window.removeEventListener("click", devolverFoco);
   window.removeEventListener("focus", enfocarInput);
@@ -163,6 +182,36 @@ function abrirModalConfirmacion() {
   mostrarModalConfirmacion.value = true;
 }
 
+// Identificador único del ticket: permite reenviarlo sin que el servidor lo cuente dos veces
+function nuevoTicketId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+// Manda la venta al servidor y marca el ticket como sincronizado cuando éste confirma
+function enviarVenta(ticket) {
+  socket.emit(
+    "confirmarVenta",
+    {
+      ticketId: ticket.ticketId,
+      metodoPago: ticket.metodoPago,
+      items: ticket.items,
+    },
+    (res) => {
+      if (res?.ok) {
+        const t = tickets.value.find((x) => x.ticketId === ticket.ticketId);
+        if (t) {
+          t.sincronizado = true;
+          localStorage.setItem("tickets", JSON.stringify(tickets.value));
+        }
+      } else {
+        alert(
+          "⚠️ La venta no se pudo registrar en el servidor. Se va a reintentar sola; si el aviso se repite, avisale al supervisor.",
+        );
+      }
+    },
+  );
+}
+
 // Confirmar venta
 function confirmarVenta(imprimir = false) {
   if (!carrito.value.length) return alert("No hay productos en el carrito");
@@ -173,8 +222,6 @@ function confirmarVenta(imprimir = false) {
       return alert(`⚠️ No hay suficiente stock de ${item.nombre}`);
   }
 
-  socket.emit("confirmarVenta", carrito.value);
-
   const total = carrito.value.reduce(
     (acc, i) => acc + i.cantidad * i.precio,
     0,
@@ -182,13 +229,16 @@ function confirmarVenta(imprimir = false) {
 
   const ticket = {
     id: Date.now(),
+    ticketId: nuevoTicketId(),
+    sincronizado: false,
     metodoPago: metodoPago.value,
-    items: [...carrito.value],
+    items: carrito.value.map((i) => ({ ...i })),
     total,
   };
 
   tickets.value.push(ticket);
   localStorage.setItem("tickets", JSON.stringify(tickets.value));
+  enviarVenta(ticket);
 
   carrito.value = [];
   limpiarEliminar();
@@ -343,11 +393,6 @@ function limpiarTickets() {
         class="h-12 flex items-center justify-center px-4 bg-surface-950 border border-surface-700 rounded-lg text-sm font-medium text-blue-300 whitespace-nowrap">
         x{{ multiplicador }}
       </span>
-      <select v-model="metodoPago" @change="enfocarInput"
-        class="h-12 bg-surface-950 border border-surface-700 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-brand-500">
-        <option value="efectivo">Efectivo</option>
-        <option value="qr">QR</option>
-      </select>
     </div>
 
     <!-- Tabla carrito -->
@@ -449,7 +494,7 @@ function limpiarTickets() {
         <div class="mb-6">
           <label class="block text-sm text-gray-400 mb-2">Método de pago</label>
           <select v-model="metodoPago"
-            class="w-full h-12 bg-surface-950 border border-surface-700 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-brand-500">
+            class="w-full h-12 bg-surface-950 border border-surface-700 text-white text-sm rounded-lg px-3 focus:outline-none focus:ring-2 focus:ring-brand-500 autofocus">
             <option value="efectivo">Efectivo</option>
             <option value="qr">QR</option>
           </select>
