@@ -35,7 +35,7 @@ const iniciarSesion = async () => {
 
         const data = await res.json()
         store.setUser(data.userName || userName.value, data.rol, data.token)
-        router.push(data.rol === 'faltantes' ? '/faltantes' : '/')
+        router.push(data.rol === 'faltantes' ? '/faltantes' : data.rol === 'supervisor' ? '/tickets' : '/')
     } catch (err) {
         error.value = err.message
         console.log(err)

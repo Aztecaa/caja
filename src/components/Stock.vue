@@ -1,4 +1,4 @@
-<script setup>
+C<script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { io } from "socket.io-client";
 import { useRouter } from "vue-router";
@@ -567,7 +567,7 @@ watch([rentabilidadEstandar, rentabilidadPromocion], () => {
               </option>
             </select>
           </div>
-          <div class="flex items-center gap-2">
+          <!-- <div class="flex items-center gap-2">
             <label class="text-xs text-gray-400 whitespace-nowrap">En promoción</label>
             <select
               v-model.number="rentabilidadPromocion"
@@ -577,44 +577,44 @@ watch([rentabilidadEstandar, rentabilidadPromocion], () => {
                 {{ op }}%
               </option>
             </select>
+          </div> -->
+          <!-- Export / Import -->
+          <div class="flex flex-wrap items-center gap-2 bg-surface-900/80 p-2 rounded-xl border border-surface-700">
+            <button
+              @click="exportarJSON"
+              class="px-3 py-1.5 text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5"
+              title="Exportar JSON"
+            >
+              <i class="fa-solid fa-file-export"></i>
+              JSON
+            </button>
+            <button
+              @click="exportarExcel"
+              class="px-3 py-1.5 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white transition flex items-center gap-1.5"
+              title="Exportar Excel"
+            >
+              <i class="fa-solid fa-file-excel"></i>
+              Excel
+            </button>
+            <button
+              @click="abrirSelectorImport"
+              :disabled="importando"
+              class="px-3 py-1.5 text-sm rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white transition flex items-center gap-1.5"
+              title="Importar JSON"
+            >
+              <i class="fa-solid fa-file-import"></i>
+              {{ importando ? "Importando..." : "Importar" }}
+            </button>
+            <input
+              ref="inputImportRef"
+              type="file"
+              accept=".json,application/json"
+              class="hidden"
+              @change="onArchivoImportado"
+            />
           </div>
         </div>
 
-        <!-- Export / Import -->
-        <div class="flex flex-wrap items-center gap-2 bg-surface-900/80 p-2 rounded-xl border border-surface-700">
-          <button
-            @click="exportarJSON"
-            class="px-3 py-1.5 text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5"
-            title="Exportar JSON"
-          >
-            <i class="fa-solid fa-file-export"></i>
-            JSON
-          </button>
-          <button
-            @click="exportarExcel"
-            class="px-3 py-1.5 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white transition flex items-center gap-1.5"
-            title="Exportar Excel"
-          >
-            <i class="fa-solid fa-file-excel"></i>
-            Excel
-          </button>
-          <button
-            @click="abrirSelectorImport"
-            :disabled="importando"
-            class="px-3 py-1.5 text-sm rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white transition flex items-center gap-1.5"
-            title="Importar JSON"
-          >
-            <i class="fa-solid fa-file-import"></i>
-            {{ importando ? "Importando..." : "Importar" }}
-          </button>
-          <input
-            ref="inputImportRef"
-            type="file"
-            accept=".json,application/json"
-            class="hidden"
-            @change="onArchivoImportado"
-          />
-        </div>
       </div>
     </div>
 
@@ -641,13 +641,13 @@ watch([rentabilidadEstandar, rentabilidadPromocion], () => {
     <!-- Tabla -->
     <div class="overflow-x-auto rounded-lg border border-surface-700">
       <table class="w-full bg-surface-800/50">
-        <thead class="bg-surface-900 text-left text-sm">
+        <thead class="bg-surface-900 text-center text-sm">
           <tr>
             <th class="p-3">Código</th>
             <th class="p-3">Producto</th>
-            <th class="p-3 text-center">Lotes</th>
-            <th class="p-3 text-center">Promo</th>
-            <th class="p-3 text-right">Stock</th>
+            <!-- <th class="p-3 text-center">Lotes</th>
+            <th class="p-3 text-center">Promo</th> -->
+            <th class="p-3 text-center">Stock</th>
             <th class="p-3 text-right">Costo</th>
             <th class="p-3 text-right">Venta</th>
             <th class="p-3 text-right">Ganancia</th>
@@ -655,7 +655,7 @@ watch([rentabilidadEstandar, rentabilidadPromocion], () => {
             <th class="p-3 text-center">Acciones</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody class="text-gray-300 text-sm">
           <tr
             v-for="p in filteredStock"
             :key="p.codigo"
@@ -664,7 +664,7 @@ watch([rentabilidadEstandar, rentabilidadPromocion], () => {
           >
             <td class="p-3 font-mono text-sm">{{ p.codigo }}</td>
             <td class="p-3 font-medium">{{ p.nombre }}</td>
-            <td class="p-3">
+            <!-- <td class="p-3">
               <div class="flex items-center justify-center gap-1 flex-wrap">
                 <button
                   v-for="lote in lotesDeProducto(p.codigo)"
@@ -696,8 +696,8 @@ watch([rentabilidadEstandar, rentabilidadPromocion], () => {
                 <span class="w-2 h-2 rounded-full bg-slate-500"></span>
                 Normal
               </span>
-            </td>
-            <td class="p-3 text-right">
+            </td> -->
+            <td class="p-3 text-center">
               <span :class="p.cantidadUnidadesSueltas <= 5 ? 'text-red-400 font-bold' : ''">
                 {{ p.cantidadUnidadesSueltas }}
               </span>
@@ -724,7 +724,7 @@ watch([rentabilidadEstandar, rentabilidadPromocion], () => {
                 }}%
               </span>
             </td>
-            <td class="p-3 text-center space-x-2">
+            <td class="p-3 text-center space-x-2 flex">
               <button
                 @click="editarProducto(p)"
                 class="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-white rounded text-sm"

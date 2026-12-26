@@ -23,7 +23,8 @@ const cerrarSesion = () => {
 <template>
     <section class="sticky top-0 w-full bg-black text-white px-4 py-2 flex justify-between items-center">
         <ul class="flex gap-4">
-            <li v-if="store.rol !== 'faltantes'"><router-link class="hover:text-jonasblue1" to="/">Caja</router-link></li>
+            <li v-if="store.rol === 'employee'"><router-link class="hover:text-jonasblue1" to="/">Caja</router-link></li>
+            <li v-if="store.isSupervisor"><router-link class="hover:text-jonasblue1" to="/tickets">Tickets y cierres</router-link></li>
             <li v-if="store.rol === 'faltantes' || store.isSupervisor"><router-link class="hover:text-jonasblue1" to="/faltantes">Faltantes</router-link></li>
             <li v-if="store.isSupervisor"><router-link class="hover:text-jonasblue1" to="/stock">Stock</router-link></li>
         </ul>

@@ -4,156 +4,83 @@ import { ref, computed } from "vue";
 const props = defineProps({
   tickets: { type: Array, required: true },
   eliminarTicket: { type: Function, required: true },
-  limpiarTickets: { type: Function, required: true },
-  imprimirTicket: { type: Function, required: true }, // ← agregar
+  cambiarMetodoTicket: { type: Function, required: true },
+  imprimirTicket: { type: Function, required: true },
 });
 
 const ticketSeleccionado = ref(null);
+const ticketAAnular = ref(null);
+const procesando = ref(false);
+const errorAnulacion = ref("");
+const efectivos = computed(() => props.tickets.filter(t => t.metodoPago === "efectivo"));
+const qrs = computed(() => props.tickets.filter(t => t.metodoPago === "qr"));
+const suma = (lista) => lista.filter(t => !t.anulada).reduce((acc, t) => acc + Number(t.total || 0), 0).toFixed(2);
+const fechaHora = (valor) => valor ? new Date(valor).toLocaleString("es-AR") : "—";
 
-const efectivos = computed(() =>
-  props.tickets.filter(t => t.metodoPago === "efectivo")
-);
-const qrs = computed(() => props.tickets.filter((t) => t.metodoPago === "qr"));
-
-// Totales
-const sumaEfectivo = computed(() =>
-  efectivos.value.reduce((acc, t) => acc + t.total, 0).toFixed(2)
-);
-const sumaQR = computed(() =>
-  qrs.value.reduce((acc, t) => acc + t.total, 0).toFixed(2),
-);
-
-// Modal detalle
-function abrirDetalle(ticket) {
-  ticketSeleccionado.value = ticket;
-}
-function cerrarDetalle() {
-  ticketSeleccionado.value = null;
+function abrirDetalle(ticket) { ticketSeleccionado.value = ticket; }
+function cerrarDetalle() { ticketSeleccionado.value = null; }
+async function confirmarAnulacion() {
+  if (!ticketAAnular.value || procesando.value) return;
+  procesando.value = true;
+  errorAnulacion.value = "";
+  try {
+    await props.eliminarTicket(ticketAAnular.value.id);
+    ticketAAnular.value = null;
+  } catch (error) {
+    errorAnulacion.value = error.message || "No se pudo anular el ticket";
+  } finally { procesando.value = false; }
 }
 </script>
 
 <template>
-  <div class="flex justify-center mt-5 gap-5 w-11/12 mb-5 items-start">
-    <!-- TABLA PRINCIPAL -->
-    <div class="w-10/12 max-h-screen overflow-y-auto rounded-lg border border-surface-700">
-      <table class="w-full table-fixed bg-surface-800/50 border-collapse">
-        <thead>
-          <tr class="grid grid-cols-2 text-sm bg-surface-900 text-left">
-            <th class="p-3">Efectivo</th>
-            <th class="p-3">QR</th>
-          </tr>
-        </thead>
+  <div class="w-full space-y-4 text-white">
+    <div class="flex flex-wrap justify-between gap-3 items-center">
+      <div><h2 class="text-xl font-bold">Tabla de caja</h2><p class="text-sm text-gray-400">Los tickets anulados se conservan en el historial.</p></div>
+      <div class="flex gap-4 text-sm"><span>Efectivo: <b>{{ suma(efectivos) }}</b></span><span>QR: <b>{{ suma(qrs) }}</b></span></div>
+    </div>
+    <div class="overflow-x-auto rounded-lg border border-surface-700">
+      <table class="w-full min-w-[760px] border-collapse bg-surface-800/50 text-sm">
+        <thead class="bg-surface-900 text-left"><tr><th class="p-3">Ticket</th><th class="p-3">Fecha y hora</th><th class="p-3">Importe</th><th class="p-3">Fila / cobro</th><th class="p-3">Estado</th><th class="p-3">Acciones</th></tr></thead>
         <tbody>
-          <tr class="grid grid-cols-2 text-2xl border-t border-surface-700">
-            <!-- EFECTIVO -->
-            <td
-              class="p-3 break-words max-h-[calc(100vh-200px)] overflow-y-auto border-r border-surface-700 last:border-r-0">
-              <div v-for="t in efectivos" :key="t.id" class="flex justify-between items-center gap-2 min-w-0">
-                <button class="text-left flex-1 hover:underline hover:text-blue-400 transition"
-                  @click="abrirDetalle(t)">
-                  ${{ t.total.toFixed(2) }}
-                </button>
-                <button class="shrink-0 text-red-600 hover:text-red-400 transition" @click="props.eliminarTicket(t.id)">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
+          <tr v-for="t in [...tickets].slice().reverse()" :key="t.ticketId || t.id" :class="t.anulada ? 'border-t border-surface-700 text-gray-500' : 'border-t border-surface-700'">
+            <td class="p-3" :class="t.anulada ? 'line-through' : ''">#{{ t.ventaId || t.id }}</td>
+            <td class="p-3" :class="t.anulada ? 'line-through' : ''">{{ fechaHora(t.creadaEn || t.fecha || t.timestamp) }}</td>
+            <td class="p-3 font-semibold" :class="t.anulada ? 'line-through' : ''">${{ Number(t.total || 0).toFixed(2) }}</td>
+            <td class="p-3">
+              <select :value="t.metodoPago" :disabled="t.anulada || !t.sincronizado" @change="props.cambiarMetodoTicket(t.id, $event.target.value)" class="rounded bg-surface-950 p-2 text-white disabled:opacity-50">
+                <option value="efectivo">Efectivo</option><option value="qr">QR</option>
+              </select>
             </td>
-            <!-- QR -->
-            <td
-              class="p-3 break-words max-h-[calc(100vh-200px)] overflow-y-auto border-r border-surface-700 last:border-r-0">
-              <div v-for="t in qrs" :key="t.id" class="flex justify-between items-center gap-2 min-w-0 bg-tablecolor2">
-                <button class="text-left flex-1 hover:underline hover:text-blue-400 transition"
-                  @click="abrirDetalle(t)">
-                  ${{ t.total.toFixed(2) }}
-                </button>
-                <button class="shrink-0 text-red-600 hover:text-red-400 transition" @click="props.eliminarTicket(t.id)">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
+            <td class="p-3"><span v-if="t.anulada" class="line-through">ANULADO · {{ fechaHora(t.anuladaEn) }}</span><span v-else-if="!t.sincronizado" class="text-amber-300">Pendiente de sincronizar</span><span v-else class="text-emerald-300">Válido</span></td>
+            <td class="p-3 whitespace-nowrap">
+              <button @click="abrirDetalle(t)" class="rounded bg-slate-700 px-3 py-1.5 mr-1">Ver</button>
+              <button v-if="!t.anulada" :disabled="!t.sincronizado" @click="ticketAAnular = t" class="rounded bg-rose-700 px-3 py-1.5 disabled:opacity-40">Anular</button>
             </td>
-
           </tr>
+          <tr v-if="!tickets.length"><td colspan="6" class="p-6 text-center text-gray-400">Todavía no hay tickets.</td></tr>
         </tbody>
       </table>
     </div>
 
-    <!-- MODAL DETALLE -->
-    <div v-if="ticketSeleccionado" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div class="bg-surface-900 rounded-xl shadow-2xl w-full max-w-3xl p-6 relative border border-surface-700">
-        <button @click="cerrarDetalle"
-          class="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-lg bg-red-700 hover:bg-red-400 text-white transition">
-          ✖
-        </button>
-        <h3 class="text-lg font-semibold mb-4">
-          🧾 Detalle Ticket #{{ ticketSeleccionado.id }}
-        </h3>
-
-        <table class="w-full border-collapse rounded-lg overflow-hidden border border-surface-700">
-          <thead class="bg-surface-900 text-left text-sm">
-            <tr>
-              <th class="p-3 text-center w-1/12">Cantidad</th>
-              <th class="p-3">Producto</th>
-              <th class="p-3">Precio</th>
-              <th class="p-3">Subtotal</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in ticketSeleccionado.items" :key="item.codigo"
-              class="border-surface-700 hover:bg-surface-800/70 transition">
-              <td class="p-3 text-center w-1/12">{{ item.cantidad }}</td>
-              <td class="p-3">{{ item.nombre }}</td>
-              <td class="p-3">${{ item.precio.toFixed(2) }}</td>
-              <td class="p-3">
-                ${{ (item.precio * item.cantidad).toFixed(2) }}
-              </td>
-            </tr>
-          </tbody>
-          <tfoot class="bg-surface-900/80 font-semibold border-t border-surface-700">
-            <tr>
-              <td colspan="3" class="p-3 text-right text-gray-300">Total:</td>
-              <td class="p-3 text-blue-400 font-bold">
-                ${{ ticketSeleccionado.total.toFixed(2) }}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-        <div class="mt-6 flex justify-center">
-          <button @click="props.imprimirTicket(ticketSeleccionado)" :disabled="imprimiendo"
-            class="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition flex items-center gap-2 disabled:opacity-60">
-            <i class="fa-solid fa-print"></i>
-            {{ imprimiendo ? 'Imprimiendo...' : 'Imprimir Ticket' }}
-          </button>
-        </div>
+    <div v-if="ticketAAnular" class="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" @click.self="ticketAAnular = null">
+      <div class="w-full max-w-md rounded-xl border border-slate-600 bg-slate-900 p-6 shadow-2xl">
+        <h3 class="text-lg font-bold">Confirmar anulación</h3>
+        <p class="my-3 text-sm text-gray-300">¿Querés tachar el ticket #{{ ticketAAnular.ventaId || ticketAAnular.id }}? No se borrará: quedará guardado en el historial y dejará de contar en los totales.</p>
+        <p v-if="errorAnulacion" class="mb-3 text-sm text-rose-300">{{ errorAnulacion }}</p>
+        <div class="flex justify-end gap-2"><button @click="ticketAAnular = null" class="rounded bg-slate-700 px-4 py-2">Cancelar</button><button @click="confirmarAnulacion" :disabled="procesando" class="rounded bg-rose-700 px-4 py-2 disabled:opacity-50">{{ procesando ? 'Procesando…' : 'Sí, tachar ticket' }}</button></div>
       </div>
     </div>
 
-    <!-- TOTALES -->
-    <div class="w-2/12 max-h-screen overflow-y-auto rounded-lg border border-surface-700">
-      <table class="w-full table-fixed bg-surface-800/50 border-collapse">
-        <thead>
-          <tr>
-            <th class="p-3 text-center bg-surface-900 text-sm">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td class="p-3 border-t border-surface-700 text-gray-300">
-              Efectivo: ${{ sumaEfectivo }}
-            </td>
-          </tr>
-          <tr>
-            <td class="p-3 border-t border-surface-700 text-gray-300">
-              QR: ${{ sumaQR }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="mt-4 flex justify-center">
-        <button @click="props.limpiarTickets"
-          class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white transition flex items-center gap-1.5 mb-4">
-          🧹 Borrar todo
-        </button>
+    <div v-if="ticketSeleccionado" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" @click.self="cerrarDetalle">
+      <div class="bg-surface-900 rounded-xl shadow-2xl w-full max-w-3xl p-6 relative border border-surface-700 text-white">
+        <button @click="cerrarDetalle" class="absolute top-3 right-3 rounded-lg bg-red-700 px-3 py-1">✖</button>
+        <h3 class="text-lg font-semibold mb-1">🧾 Detalle Ticket #{{ ticketSeleccionado.ventaId || ticketSeleccionado.id }}</h3>
+        <p class="mb-4 text-sm text-gray-400">{{ fechaHora(ticketSeleccionado.creadaEn || ticketSeleccionado.fecha) }} · {{ ticketSeleccionado.metodoPago?.toUpperCase() }}</p>
+        <table class="w-full border-collapse overflow-hidden rounded-lg border border-surface-700"><thead class="bg-surface-900 text-left text-sm"><tr><th class="p-3">Cantidad</th><th class="p-3">Producto</th><th class="p-3">Precio</th><th class="p-3">Subtotal</th></tr></thead>
+          <tbody><tr v-for="(item, i) in ticketSeleccionado.items || []" :key="item.codigo || i" class="border-t border-surface-700"><td class="p-3 text-center">{{ item.cantidad }}</td><td class="p-3">{{ item.nombre }}</td><td class="p-3">${{ Number(item.precio).toFixed(2) }}</td><td class="p-3">${{ (item.precio * item.cantidad).toFixed(2) }}</td></tr></tbody>
+          <tfoot class="bg-surface-900/80 font-semibold border-t border-surface-700"><tr><td colspan="3" class="p-3 text-right">Total:</td><td class="p-3 text-blue-400">${{ Number(ticketSeleccionado.total).toFixed(2) }}</td></tr></tfoot>
+        </table>
+        <div class="mt-6 flex justify-center"><button @click="props.imprimirTicket(ticketSeleccionado)" class="rounded-lg bg-blue-600 px-5 py-2.5">Imprimir Ticket</button></div>
       </div>
     </div>
   </div>

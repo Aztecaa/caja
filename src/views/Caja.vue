@@ -21,7 +21,11 @@ const socket = io(VITE_API_URL.replace("/api", ""), {
 // Estado
 const stockCaja = ref([]);
 const carrito = ref([]);
-const tickets = ref(JSON.parse(localStorage.getItem("tickets") || "[]"));
+const tickets = ref(JSON.parse(localStorage.getItem("tickets") || "[]").map((t) => ({
+  ...t,
+  creadaEn: t.creadaEn || (Number.isFinite(Number(t.id)) ? new Date(Number(t.id)).toISOString() : new Date().toISOString()),
+  anulada: Boolean(t.anulada),
+})));
 const codigoCaja = ref("");
 const multiplicador = ref(1);
 const metodoPago = ref("efectivo");
@@ -45,11 +49,23 @@ const totalCarrito = computed(() =>
   carrito.value.reduce((acc, p) => acc + p.precio * p.cantidad, 0).toFixed(2),
 );
 
+// Comparte el carrito en curso con la pantalla de supervisión.
+watch(carrito, (items) => {
+  if (userStore.rol === "employee" && socket.connected) {
+    socket.emit("actualizarBorradorCaja", {
+      items: items.map(({ codigo, nombre, cantidad, precio }) => ({ codigo, nombre, cantidad, precio })),
+    });
+  }
+}, { deep: true });
+
 // Conexiones
 onMounted(() => {
   const stored = JSON.parse(localStorage.getItem("tickets"));
   if (stored) tickets.value = stored;
   socket.on("stockActualizado", (data) => (stockCaja.value = data));
+  socket.on("connect", () => {
+    socket.emit("actualizarBorradorCaja", { items: carrito.value });
+  });
   // Si la conexión se cayó (por ejemplo Render dormido), reenvía las ventas pendientes
   socket.on("connect", () => {
     tickets.value
@@ -68,7 +84,9 @@ onMounted(() => {
   enfocarInput();
 });
 onUnmounted(() => {
+  if (userStore.rol === "employee") socket.emit("actualizarBorradorCaja", { items: [] });
   socket.off("stockActualizado");
+  socket.off("connect");
   socket.disconnect();
   window.removeEventListener("keydown", manejarTeclado);
   window.removeEventListener("click", devolverFoco);
@@ -201,6 +219,8 @@ function enviarVenta(ticket) {
         const t = tickets.value.find((x) => x.ticketId === ticket.ticketId);
         if (t) {
           t.sincronizado = true;
+          t.ventaId = res.ventaId;
+          t.creadaEn = t.creadaEn || new Date().toISOString();
           localStorage.setItem("tickets", JSON.stringify(tickets.value));
         }
       } else {
@@ -230,6 +250,9 @@ function confirmarVenta(imprimir = false) {
   const ticket = {
     id: Date.now(),
     ticketId: nuevoTicketId(),
+    ventaId: null,
+    creadaEn: new Date().toISOString(),
+    anulada: false,
     sincronizado: false,
     metodoPago: metodoPago.value,
     items: carrito.value.map((i) => ({ ...i })),
@@ -360,15 +383,27 @@ function reiniciarTicket() {
 }
 
 function eliminarTicket(id) {
-  tickets.value = tickets.value.filter((t) => t.id !== id);
-  localStorage.setItem("tickets", JSON.stringify(tickets.value));
+  const ticket = tickets.value.find((t) => t.id === id);
+  if (!ticket || ticket.anulada || !ticket.ventaId) return Promise.reject(new Error("El ticket todavía no está sincronizado"));
+  return new Promise((resolve, reject) => {
+    socket.emit("anularTicketCaja", { ventaId: ticket.ventaId }, (res) => {
+      if (!res?.ok) return reject(new Error(res?.msg || "No se pudo anular el ticket"));
+      ticket.anulada = true;
+      ticket.anuladaEn = new Date().toISOString();
+      localStorage.setItem("tickets", JSON.stringify(tickets.value));
+      resolve(true);
+    });
+  });
 }
 
-function limpiarTickets() {
-  if (confirm("¿Seguro que quieres borrar todos los tickets?")) {
-    tickets.value = [];
-    localStorage.removeItem("tickets");
-  }
+function cambiarMetodoTicket(id, metodoPagoNuevo) {
+  const ticket = tickets.value.find((t) => t.id === id);
+  if (!ticket || ticket.anulada || !ticket.ventaId || ticket.metodoPago === metodoPagoNuevo) return;
+  socket.emit("cambiarMetodoTicketCaja", { ventaId: ticket.ventaId, metodoPago: metodoPagoNuevo }, (res) => {
+    if (!res?.ok) return alert(res?.msg || "No se pudo cambiar el medio de pago");
+    ticket.metodoPago = metodoPagoNuevo;
+    localStorage.setItem("tickets", JSON.stringify(tickets.value));
+  });
 }
 </script>
 
@@ -522,8 +557,8 @@ function limpiarTickets() {
           class="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-lg bg-surface-800 hover:bg-slate-600 text-white transition">
           ✖
         </button>
-        <TablaCaja :tickets="tickets" :eliminarTicket="eliminarTicket" :limpiarTickets="limpiarTickets"
-          :imprimirTicket="imprimirTicket" />
+        <TablaCaja :tickets="tickets" :eliminarTicket="eliminarTicket"
+          :cambiarMetodoTicket="cambiarMetodoTicket" :imprimirTicket="imprimirTicket" />
       </div>
     </div>
   </div>
